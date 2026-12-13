@@ -1,0 +1,902 @@
+/* =========================================================
+   MODULE CONSOLE MAÎTRE DU JEU (GM v4)
+   ========================================================= */
+window.PP = window.PP || {};
+
+PP.renderGM = function () {
+  const session = PP.state.activeSession;
+  const teams = PP.state.teams || [];
+  const paradoxes = PP.state.paradoxes || [];
+  const observations = PP.state.observations || [];
+
+  // 1. Sélecteur de session dans la topbar
+  const sessSelect = document.getElementById("gm-session-select");
+  if (sessSelect) {
+    sessSelect.innerHTML = (PP.state.sessions || [])
+      .map((s) => `<option value="${s.id}" ${session && s.id === session.id ? "selected" : ""}>${PP.escapeHtml(s.name)}</option>`)
+      .join("");
+  }
+
+  // 2. Phase & Statut
+  const currentPhase = session ? Number(session.current_phase || 1) : 1;
+  document.querySelectorAll("#gm-phase-pills .phase-btn").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.phase) === currentPhase);
+  });
+
+  const statusSelect = document.getElementById("gm-status-select");
+  if (statusSelect && session) {
+    statusSelect.value = session.status || "running";
+  }
+
+  // 3. Bouton Verrouillage Strict
+  const lockBtn = document.getElementById("gm-strict-lock-btn");
+  if (lockBtn) {
+    if (PP.state.strictLock) {
+      lockBtn.classList.add("locked");
+      lockBtn.textContent = "🔒 Verrouillé à 00:00";
+    } else {
+      lockBtn.classList.remove("locked");
+      lockBtn.textContent = "🔓 Libre à 00:00";
+    }
+  }
+
+  // 4. KPIs Globaux
+  const avgBudget = teams.length
+    ? Math.round(teams.reduce((acc, t) => acc + Number(t.budget_current || 0), 0) / teams.length)
+    : 0;
+  const avgCarbon = teams.length
+    ? (teams.reduce((acc, t) => acc + Number(t.carbon_score || 0), 0) / teams.length).toFixed(1)
+    : "0.0";
+  const openParadoxes = paradoxes.filter((p) => p.status === "open");
+
+  document.getElementById("gm-kpi-budget").textContent = PP.formatMoney(avgBudget);
+  document.getElementById("gm-kpi-carbon").innerHTML = `${avgCarbon} <small>tCO₂</small>`;
+  document.getElementById("gm-kpi-paradoxes").textContent = String(openParadoxes.length);
+
+  // Badges onglets
+  const openBadge = document.getElementById("gm-open-paradox-count");
+  if (openBadge) {
+    openBadge.textContent = String(openParadoxes.length);
+    openBadge.classList.toggle("hidden", openParadoxes.length === 0);
+  }
+
+  // 5. Cartes Équipes
+  PP.renderGMTeams(teams);
+
+  // 6. Paradoxes & Sélecteurs d'équipes
+  PP.populateGMTeamSelects(teams);
+  PP.renderGMParadoxes(paradoxes, teams);
+
+  // 7. Boîte de réception Arbitrages, Alertes IA & Notes
+  PP.renderGMInbox(observations, teams);
+
+  // 8. Studio
+  if (PP.renderStudio) PP.renderStudio();
+
+  // 9. Audit
+  PP.renderGMAudit();
+};
+
+PP.renderGMTeams = function (teams) {
+  const grid = document.getElementById("gm-teams-grid");
+  if (!grid) return;
+
+  if (teams.length === 0) {
+    grid.innerHTML = `<div class="glass-card panel-card"><p class="muted-text">Aucune équipe dans cette session. Cliquez sur « + Nouvelle équipe ».</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = teams.map((t) => {
+    const budgetInit = Number(t.budget_initial || 100000);
+    const budgetCurr = Number(t.budget_current ?? budgetInit);
+    const budgetPct = Math.max(0, Math.min(100, Math.round((budgetCurr / budgetInit) * 100)));
+
+    const carbon = Number(t.carbon_score ?? 0);
+    const carbonPct = Math.max(0, Math.min(100, carbon));
+    const carbonColor = carbon > 75 ? "red" : carbon > 40 ? "amber" : "green";
+
+    const cannib = Number(t.cannibalization_rate ?? 0);
+    const health = PP.getTeamHealth(t);
+
+    return `
+      <div class="glass-card team-gm-card">
+        <div class="team-card-header">
+          <div class="team-card-title">
+            <div class="team-avatar">ÉQ</div>
+            <div>
+              <h3>${PP.escapeHtml(t.name)}</h3>
+              <span class="muted-text">Budget initial : ${PP.formatMoney(budgetInit)}</span>
+            </div>
+          </div>
+          <span class="health-badge ${health.level}">${health.label}</span>
+        </div>
+
+        <!-- Budget -->
+        <div class="gm-metric-row">
+          <div class="gm-metric-top">
+            <span class="muted-text">Budget actuel</span>
+            <div class="gm-metric-controls">
+              <strong>${PP.formatMoney(budgetCurr)}</strong>
+              <button type="button" class="adj-btn" onclick="PP.adjustTeamMetric('${t.id}', 'budget_current', -2500)">-2.5k</button>
+              <button type="button" class="adj-btn" onclick="PP.adjustTeamMetric('${t.id}', 'budget_current', 2500)">+2.5k</button>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill blue" style="width: ${budgetPct}%"></div>
+          </div>
+        </div>
+
+        <!-- Carbone -->
+        <div class="gm-metric-row">
+          <div class="gm-metric-top">
+            <span class="muted-text">Score Carbone (/100)</span>
+            <div class="gm-metric-controls">
+              <strong>${carbon.toFixed(1)} tCO₂</strong>
+              <button type="button" class="adj-btn" onclick="PP.adjustTeamMetric('${t.id}', 'carbon_score', -2.5)">-2.5</button>
+              <button type="button" class="adj-btn" onclick="PP.adjustTeamMetric('${t.id}', 'carbon_score', 2.5)">+2.5</button>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${carbonColor}" style="width: ${carbonPct}%"></div>
+          </div>
+        </div>
+
+        <!-- Cannibalisation -->
+        <div class="gm-metric-row" style="margin-bottom:0;">
+          <div class="gm-metric-top">
+            <span class="muted-text">🔀 Taux de Cannibalisation</span>
+            <div class="gm-metric-controls">
+              <strong class="${cannib > 10 ? "accent-amber" : ""}">${cannib.toFixed(1)} %</strong>
+              <button type="button" class="adj-btn" onclick="PP.adjustTeamMetric('${t.id}', 'cannibalization_rate', -1)">-1%</button>
+              <button type="button" class="adj-btn" onclick="PP.adjustTeamMetric('${t.id}', 'cannibalization_rate', 1)">+1%</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+};
+
+PP.populateGMTeamSelects = function (teams) {
+  const paradoxTarget = document.getElementById("paradox-target-team");
+  const noteTarget = document.getElementById("note-target-team");
+
+  if (paradoxTarget) {
+    const prev = paradoxTarget.value || "ALL";
+    paradoxTarget.innerHTML = `<option value="ALL">📢 Toute la promotion (toutes les équipes)</option>` +
+      teams.map((t) => `<option value="${t.id}">${PP.escapeHtml(t.name)}</option>`).join("");
+    paradoxTarget.value = prev;
+  }
+
+  if (noteTarget) {
+    const prev = noteTarget.value || "";
+    noteTarget.innerHTML = `<option value="">Note générale (Session)</option>` +
+      teams.map((t) => `<option value="${t.id}">${PP.escapeHtml(t.name)}</option>`).join("");
+    noteTarget.value = prev;
+  }
+};
+
+PP.renderGMParadoxes = function (paradoxes, teams) {
+  const list = document.getElementById("gm-paradoxes-list");
+  const badge = document.getElementById("gm-paradoxes-total-badge");
+  if (badge) badge.textContent = String(paradoxes.length);
+  if (!list) return;
+
+  if (paradoxes.length === 0) {
+    list.innerHTML = `<p class="muted-text">Aucun paradoxe déployé pour le moment.</p>`;
+    return;
+  }
+
+  list.innerHTML = paradoxes.map((p) => {
+    const team = teams.find((t) => t.id === p.team_id);
+    const teamName = team ? team.name : "Équipe";
+    const isOpen = p.status === "open";
+    return `
+      <div class="item-card ${isOpen ? "paradox-open" : "paradox-resolved"}">
+        <div class="item-top-row">
+          <span class="pill-counter ${isOpen ? "amber" : ""}">${PP.escapeHtml(teamName)} • ${isOpen ? "Ouvert" : "Clôturé"}</span>
+          <span class="muted-text">${PP.formatTime(p.created_at)}</span>
+        </div>
+        <div class="item-title">${PP.escapeHtml(p.title)}</div>
+        <div class="item-body">${PP.escapeHtml(p.description)}</div>
+        <div class="item-actions-row">
+          ${isOpen
+            ? `<button type="button" class="btn btn-glass btn-sm" onclick="PP.toggleParadoxStatus('${p.id}', 'resolved')">✓ Marquer comme résolu</button>`
+            : `<button type="button" class="btn btn-glass btn-sm" onclick="PP.toggleParadoxStatus('${p.id}', 'open')">↺ Réouvrir</button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join("");
+};
+
+PP.renderGMInbox = function (observations, teams) {
+  // Filtrer les messages système de config
+  const visibleObs = observations.filter((o) => !String(o.content || "").startsWith("[SYS_CONFIG]"));
+
+  const arbitrages = visibleObs.filter((o) => String(o.content || "").startsWith("[ARBITRAGE"));
+  const feedbacks = visibleObs.filter((o) => String(o.content || "").startsWith("[FEEDBACK GM"));
+  const iaAlerts = visibleObs.filter(
+    (o) =>
+      (o.category === "ia_alert" || String(o.content || "").startsWith("Alerte IA")) &&
+      !PP.state.dismissedIaIds.includes(o.id)
+  );
+  const gmNotes = visibleObs.filter(
+    (o) =>
+      !String(o.content || "").startsWith("[ARBITRAGE") &&
+      !String(o.content || "").startsWith("[FEEDBACK GM") &&
+      o.category !== "ia_alert" &&
+      !String(o.content || "").startsWith("Alerte IA")
+  );
+
+  // Compter les arbitrages pas encore validés
+  const pendingArbs = arbitrages.filter((arb) => {
+    const shortRef = String(arb.id).slice(0, 8);
+    return !feedbacks.some((fb) => String(fb.content || "").includes(`Réf:${shortRef}`) && String(fb.content || "").includes("VALIDÉ"));
+  });
+
+  const pendingBadge = document.getElementById("gm-pending-arb-count");
+  if (pendingBadge) {
+    pendingBadge.textContent = String(pendingArbs.length);
+    pendingBadge.classList.toggle("hidden", pendingArbs.length === 0);
+  }
+
+  document.getElementById("sub-count-arb").textContent = String(arbitrages.length);
+  document.getElementById("sub-count-ia").textContent = String(iaAlerts.length);
+  document.getElementById("sub-count-notes").textContent = String(gmNotes.length + feedbacks.length);
+
+  // 1. Rendu Arbitrages
+  const arbContainer = document.getElementById("inbox-arbitrages");
+  if (arbContainer) {
+    if (arbitrages.length === 0) {
+      arbContainer.innerHTML = `<p class="muted-text">Aucun arbitrage soumis par les équipes pour le moment.</p>`;
+    } else {
+      arbContainer.innerHTML = arbitrages.map((arb) => {
+        const team = teams.find((t) => t.id === arb.team_id);
+        const teamName = team ? team.name : "Équipe";
+        const shortRef = String(arb.id).slice(0, 8);
+        const relatedFeedbacks = feedbacks.filter((fb) => String(fb.content || "").includes(`Réf:${shortRef}`));
+        const isValidated = relatedFeedbacks.some((fb) => String(fb.content || "").includes("VALIDÉ"));
+
+        return `
+          <div class="item-card arb-card">
+            <div class="item-top-row">
+              <span class="pill-counter">📨 Arbitrage • ${PP.escapeHtml(teamName)}</span>
+              <span class="muted-text">${PP.formatTime(arb.created_at)}</span>
+            </div>
+            <div class="item-body" style="color:var(--text-main); font-weight:500;">${PP.escapeHtml(arb.content)}</div>
+            ${relatedFeedbacks.map((fb) => `
+              <div class="gm-reply-box ${String(fb.content).includes("VALIDÉ") ? "validated" : ""}">
+                ${PP.escapeHtml(fb.content)}
+              </div>
+            `).join("")}
+            <div class="item-actions-row">
+              ${!isValidated ? `
+                <button type="button" class="btn btn-primary btn-sm" onclick="PP.openArbModal('${arb.id}', 'validate')">
+                  ✓ Valider &amp; Appliquer impacts
+                </button>
+                <button type="button" class="btn btn-glass btn-sm" onclick="PP.openArbModal('${arb.id}', 'complement')">
+                  ↩ Demander un complément
+                </button>
+              ` : `<span class="accent-green" style="font-size:0.82rem;">✓ Arbitrage validé et traité</span>`}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  // 2. Rendu Alertes IA
+  const iaContainer = document.getElementById("inbox-ia");
+  if (iaContainer) {
+    if (iaAlerts.length === 0) {
+      iaContainer.innerHTML = `<p class="muted-text">Aucune alerte IA active. Cliquez sur « Lancer un diagnostic IA » pour analyser les jauges.</p>`;
+    } else {
+      iaContainer.innerHTML = iaAlerts.map((al) => {
+        const team = teams.find((t) => t.id === al.team_id);
+        return `
+          <div class="item-card ia-card">
+            <div class="item-top-row">
+              <span class="pill-counter">✨ Alerte IA ${team ? "• " + PP.escapeHtml(team.name) : ""}</span>
+              <span class="muted-text">${PP.formatTime(al.created_at)}</span>
+            </div>
+            <div class="item-body" style="color:var(--text-main);">${PP.escapeHtml(al.content)}</div>
+            <div class="item-actions-row">
+              <button type="button" class="btn btn-glass btn-sm" onclick="PP.dismissIaAlert('${al.id}')">
+                ✓ Traiter / Archiver
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  // 3. Rendu Notes & Feedbacks
+  const notesContainer = document.getElementById("inbox-notes");
+  if (notesContainer) {
+    const combined = [...gmNotes, ...feedbacks].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    if (combined.length === 0) {
+      notesContainer.innerHTML = `<p class="muted-text">Aucune observation pédagogique enregistrée.</p>`;
+    } else {
+      notesContainer.innerHTML = combined.map((n) => {
+        const team = teams.find((t) => t.id === n.team_id);
+        const isFb = String(n.content || "").startsWith("[FEEDBACK GM");
+        return `
+          <div class="item-card ${isFb ? "feedback-card" : ""}">
+            <div class="item-top-row">
+              <span class="pill-counter">${isFb ? "📤 Feedback GM" : "✎ Note GM"} ${team ? "• " + PP.escapeHtml(team.name) : "• Session"}</span>
+              <span class="muted-text">${PP.formatTime(n.created_at)}</span>
+            </div>
+            <div class="item-body" style="color:var(--text-main);">${PP.escapeHtml(n.content)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+};
+
+PP.renderGMAudit = function () {
+  const list = document.getElementById("gm-audit-list");
+  if (!list) return;
+  const logs = PP.state.auditLogs || [];
+  if (logs.length === 0) {
+    list.innerHTML = `<p class="muted-text">Aucune trace d'audit enregistrée.</p>`;
+    return;
+  }
+
+  list.innerHTML = logs.map((log) => {
+    const summary = log.new_data ? JSON.stringify(log.new_data) : "";
+    return `
+      <div class="item-card">
+        <div class="item-top-row">
+          <span class="pill-counter">${PP.escapeHtml(log.action || "UPDATE")} • ${PP.escapeHtml(log.table_name || "")}</span>
+          <span class="muted-text">${PP.formatTime(log.created_at)}</span>
+        </div>
+        <div class="item-body" style="font-family:monospace; font-size:0.78rem;">${PP.escapeHtml(summary)}</div>
+      </div>
+    `;
+  }).join("");
+};
+
+/* =========================================================
+   ACTIONS GM (BASE SUPABASE & DÉMO)
+   ========================================================= */
+PP.adjustTeamMetric = async function (teamId, field, delta) {
+  const team = PP.state.teams.find((t) => t.id === teamId);
+  if (!team) return;
+
+  let nextVal = Number(team[field] || 0) + delta;
+  if (field === "budget_current") nextVal = Math.max(0, nextVal);
+  if (field === "carbon_score") nextVal = Math.max(0, Math.min(100, Number(nextVal.toFixed(1))));
+  if (field === "cannibalization_rate") nextVal = Math.max(0, Math.min(100, Number(nextVal.toFixed(1))));
+
+  // Mise à jour optimiste immédiate
+  team[field] = nextVal;
+  PP.renderGM();
+
+  if (PP.state.mode === "live") {
+    const { error } = await PP.state.supabase
+      .from("teams")
+      .update({ [field]: nextVal })
+      .eq("id", teamId);
+
+    if (error) {
+      PP.showToast("Erreur Supabase : " + error.message, "error");
+      await PP.refreshAllData();
+    }
+  }
+};
+
+PP.deployParadoxToTarget = async function (targetTeamId, title, description) {
+  const session = PP.state.activeSession;
+  const teams = PP.state.teams || [];
+  if (!session) return;
+
+  const targetTeams = targetTeamId === "ALL" ? teams : teams.filter((t) => t.id === targetTeamId);
+  if (targetTeams.length === 0) {
+    PP.showToast("Aucune équipe cible trouvée", "warning");
+    return;
+  }
+
+  if (PP.state.mode === "live") {
+    const rows = targetTeams.map((t) => ({
+      session_id: session.id,
+      team_id: t.id,
+      title,
+      description,
+      status: "open"
+    }));
+    const { error } = await PP.state.supabase.from("paradoxes").insert(rows);
+    if (error) {
+      PP.showToast("Erreur création paradoxe : " + error.message, "error");
+      return;
+    }
+    await PP.refreshAllData();
+  } else {
+    targetTeams.forEach((t, idx) => {
+      PP.state.paradoxes.unshift({
+        id: "demo-p-" + Date.now() + "-" + idx,
+        session_id: session.id,
+        team_id: t.id,
+        title,
+        description,
+        status: "open",
+        created_at: new Date().toISOString()
+      });
+    });
+    PP.renderGM();
+  }
+
+  PP.showToast(
+    targetTeamId === "ALL"
+      ? `Paradoxe déployé aux ${targetTeams.length} équipes !`
+      : `Paradoxe déployé à ${targetTeams[0].name} !`,
+    "success"
+  );
+};
+
+PP.toggleParadoxStatus = async function (paradoxId, newStatus) {
+  if (PP.state.mode === "live") {
+    const { error } = await PP.state.supabase
+      .from("paradoxes")
+      .update({ status: newStatus })
+      .eq("id", paradoxId);
+    if (error) {
+      PP.showToast("Erreur : " + error.message, "error");
+      return;
+    }
+    await PP.refreshAllData();
+  } else {
+    const p = PP.state.paradoxes.find((x) => x.id === paradoxId);
+    if (p) p.status = newStatus;
+    PP.renderGM();
+  }
+  PP.showToast(newStatus === "resolved" ? "Paradoxe clôturé" : "Paradoxe réouvert", "info");
+};
+
+PP.runIADiagnostic = async function () {
+  const session = PP.state.activeSession;
+  const teams = PP.state.teams || [];
+  if (!session) return;
+
+  const existingContents = (PP.state.observations || []).map((o) => String(o.content || ""));
+  const newAlerts = [];
+
+  teams.forEach((t) => {
+    const budget = Number(t.budget_current || 0);
+    const carbon = Number(t.carbon_score || 0);
+    const cannib = Number(t.cannibalization_rate || 0);
+
+    if (carbon > 40) {
+      const msg = `Alerte IA [Carbone] : ${t.name} dépasse le seuil critique (${carbon.toFixed(1)} tCO₂ > 40).`;
+      if (!existingContents.includes(msg)) newAlerts.push({ team_id: t.id, content: msg });
+    }
+    if (budget < 60000) {
+      const msg = `Alerte IA [Budget] : ${t.name} passe sous le seuil de sécurité (${PP.formatMoney(budget)} < 60 000 €).`;
+      if (!existingContents.includes(msg)) newAlerts.push({ team_id: t.id, content: msg });
+    }
+    if (cannib > 10) {
+      const msg = `Alerte IA [Cannibalisation] : ${t.name} atteint ${cannib.toFixed(1)} % (> 10 %).`;
+      if (!existingContents.includes(msg)) newAlerts.push({ team_id: t.id, content: msg });
+    }
+  });
+
+  if (newAlerts.length === 0) {
+    PP.showToast("Diagnostic IA : aucune nouvelle alerte à signaler", "info");
+    return;
+  }
+
+  if (PP.state.mode === "live") {
+    const rows = newAlerts.map((a) => ({
+      session_id: session.id,
+      team_id: a.team_id,
+      author_id: PP.state.user ? PP.state.user.id : null,
+      category: "ia_alert",
+      content: a.content
+    }));
+    const { error } = await PP.state.supabase.from("observations").insert(rows);
+    if (error) {
+      PP.showToast("Erreur diagnostic IA : " + error.message, "error");
+      return;
+    }
+    await PP.refreshAllData();
+  } else {
+    newAlerts.forEach((a, i) => {
+      PP.state.observations.unshift({
+        id: "demo-ia-" + Date.now() + "-" + i,
+        session_id: session.id,
+        team_id: a.team_id,
+        category: "ia_alert",
+        content: a.content,
+        created_at: new Date().toISOString()
+      });
+    });
+    PP.renderGM();
+  }
+
+  PP.showToast(`${newAlerts.length} nouvelle(s) alerte(s) IA générée(s)`, "success");
+};
+
+PP.dismissIaAlert = function (obsId) {
+  if (!PP.state.dismissedIaIds.includes(obsId)) {
+    PP.state.dismissedIaIds.push(obsId);
+    localStorage.setItem("pp_dismissed_ia", JSON.stringify(PP.state.dismissedIaIds));
+  }
+  PP.renderGM();
+  PP.showToast("Alerte IA archivée", "info");
+};
+
+PP.openArbModal = function (arbId, mode) {
+  const arb = PP.state.observations.find((o) => o.id === arbId);
+  if (!arb) return;
+  const team = PP.state.teams.find((t) => t.id === arb.team_id);
+
+  document.getElementById("modal-arb-id").value = arb.id;
+  document.getElementById("modal-arb-team-id").value = arb.team_id || "";
+  document.getElementById("modal-arb-mode").value = mode;
+  document.getElementById("modal-arb-title").textContent =
+    mode === "validate"
+      ? `Valider l'arbitrage — ${team ? team.name : "Équipe"}`
+      : `Demander un complément — ${team ? team.name : "Équipe"}`;
+  document.getElementById("modal-arb-summary").textContent = arb.content;
+
+  document.getElementById("modal-arb-impacts-fields").classList.toggle("hidden", mode !== "validate");
+  document.getElementById("imp-budget").value = 0;
+  document.getElementById("imp-carbon").value = 0;
+  document.getElementById("imp-cannib").value = 0;
+  document.getElementById("imp-feedback-msg").value =
+    mode === "validate"
+      ? "Arbitrage validé. Les impacts ont été appliqués à vos indicateurs."
+      : "Merci de préciser et chiffrer l'impact budgétaire et carbone de cette proposition.";
+
+  PP.openModal("modal-validate-arb");
+};
+
+PP.exportDebriefingPDF = function () {
+  const session = PP.state.activeSession;
+  const teams = PP.state.teams || [];
+  const observations = (PP.state.observations || []).filter((o) => !String(o.content || "").startsWith("[SYS_CONFIG]"));
+
+  const printArea = document.getElementById("pdf-print-area");
+  if (!printArea) return;
+
+  printArea.innerHTML = `
+    <h1 style="margin-bottom:4px;">Project Paradox — Fiche de Débriefing</h1>
+    <p style="color:#555; margin-bottom:20px;">Session : <strong>${PP.escapeHtml(session ? session.name : "")}</strong> • Phase ${session ? session.current_phase : 1}/4 • Édité le ${new Date().toLocaleDateString("fr-FR")}</p>
+    <h2>1. Synthèse des Équipes</h2>
+    <table border="1" cellspacing="0" cellpadding="8" style="width:100%; border-collapse:collapse; margin-bottom:22px; font-size:13px;">
+      <thead style="background:#f1f5f9;">
+        <tr>
+          <th align="left">Équipe</th>
+          <th align="right">Budget Initial</th>
+          <th align="right">Budget Final</th>
+          <th align="right">Score Carbone</th>
+          <th align="right">Cannibalisation</th>
+          <th align="left">Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${teams.map((t) => {
+          const h = PP.getTeamHealth(t);
+          return `
+            <tr>
+              <td><strong>${PP.escapeHtml(t.name)}</strong></td>
+              <td align="right">${PP.formatMoney(t.budget_initial)}</td>
+              <td align="right">${PP.formatMoney(t.budget_current)}</td>
+              <td align="right">${Number(t.carbon_score).toFixed(1)} tCO₂</td>
+              <td align="right">${Number(t.cannibalization_rate).toFixed(1)} %</td>
+              <td>${PP.escapeHtml(h.label)}</td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+    <h2>2. Journal des Arbitrages, Feedbacks &amp; Observations</h2>
+    <ul style="font-size:13px; line-height:1.5;">
+      ${observations.map((o) => {
+        const t = teams.find((x) => x.id === o.team_id);
+        return `<li style="margin-bottom:8px;"><strong>[${PP.formatTime(o.created_at)} • ${t ? PP.escapeHtml(t.name) : "Session"}]</strong> ${PP.escapeHtml(o.content)}</li>`;
+      }).join("")}
+    </ul>
+  `;
+
+  window.print();
+};
+
+PP.bindGMEvents = function () {
+  // Onglets principaux GM
+  document.querySelectorAll("#gm-nav-tabs .nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#gm-nav-tabs .nav-tab").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("#gm-view .tab-panel").forEach((p) => p.classList.add("hidden"));
+      btn.classList.add("active");
+      const target = document.getElementById(btn.dataset.tab);
+      if (target) target.classList.remove("hidden");
+    });
+  });
+
+  // Sous-onglets Inbox GM
+  document.querySelectorAll("#gm-inbox-subtabs .sub-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#gm-inbox-subtabs .sub-tab").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("#gm-tab-inbox .subtab-panel").forEach((p) => p.classList.add("hidden"));
+      btn.classList.add("active");
+      const target = document.getElementById(btn.dataset.subtab);
+      if (target) target.classList.remove("hidden");
+    });
+  });
+
+  // Sélecteur de session topbar
+  const sessSelect = document.getElementById("gm-session-select");
+  if (sessSelect) {
+    sessSelect.addEventListener("change", (e) => PP.switchActiveSession(e.target.value));
+  }
+
+  // Phases 1..4
+  document.querySelectorAll("#gm-phase-pills .phase-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const phase = Number(btn.dataset.phase);
+      if (!PP.state.activeSession) return;
+      PP.state.activeSession.current_phase = phase;
+      PP.renderGM();
+      if (PP.state.mode === "live") {
+        await PP.state.supabase
+          .from("sessions")
+          .update({ current_phase: phase })
+          .eq("id", PP.state.activeSession.id);
+      }
+      PP.showToast(`Passage en Phase ${phase}`, "info");
+    });
+  });
+
+  // Statut session
+  const statusSelect = document.getElementById("gm-status-select");
+  if (statusSelect) {
+    statusSelect.addEventListener("change", async (e) => {
+      const status = e.target.value;
+      if (!PP.state.activeSession) return;
+      PP.state.activeSession.status = status;
+      PP.renderGM();
+      if (PP.state.mode === "live") {
+        await PP.state.supabase
+          .from("sessions")
+          .update({ status })
+          .eq("id", PP.state.activeSession.id);
+      }
+      PP.showToast(`Statut session : ${status}`, "info");
+    });
+  }
+
+  // Chrono contrôles
+  document.getElementById("gm-timer-toggle").addEventListener("click", async () => {
+    PP.state.timerRunning = !PP.state.timerRunning;
+    document.getElementById("gm-timer-toggle").textContent = PP.state.timerRunning ? "⏸" : "▶";
+    await PP.syncTimerToBackend();
+  });
+
+  document.getElementById("gm-timer-minus").addEventListener("click", async () => {
+    PP.state.timerSeconds = Math.max(0, PP.state.timerSeconds - 300);
+    PP.updateTimerUI();
+    await PP.syncTimerToBackend();
+  });
+
+  document.getElementById("gm-timer-plus").addEventListener("click", async () => {
+    PP.state.timerSeconds += 300;
+    PP.updateTimerUI();
+    await PP.syncTimerToBackend();
+  });
+
+  document.getElementById("gm-timer-reset").addEventListener("click", async () => {
+    PP.state.timerSeconds = 900;
+    PP.updateTimerUI();
+    await PP.syncTimerToBackend();
+  });
+
+  // Verrouillage strict à 00:00
+  document.getElementById("gm-strict-lock-btn").addEventListener("click", async () => {
+    PP.state.strictLock = !PP.state.strictLock;
+    PP.renderGM();
+    if (PP.state.mode === "live" && PP.state.activeSession) {
+      await PP.state.supabase.from("observations").insert({
+        session_id: PP.state.activeSession.id,
+        author_id: PP.state.user ? PP.state.user.id : null,
+        category: "gm_note",
+        content: `[SYS_CONFIG] {"strict_lock": ${PP.state.strictLock}}`
+      });
+    }
+    PP.showToast(
+      PP.state.strictLock
+        ? "Verrouillage strict activé : soumissions bloquées à 00:00"
+        : "Verrouillage strict désactivé",
+      "info"
+    );
+  });
+
+  // Export PDF
+  document.getElementById("btn-export-pdf").addEventListener("click", PP.exportDebriefingPDF);
+
+  // Basculer vers Aperçu Équipe
+  document.getElementById("btn-switch-to-team").addEventListener("click", () => {
+    document.getElementById("gm-view").classList.add("hidden");
+    document.getElementById("team-view").classList.remove("hidden");
+    document.getElementById("btn-back-to-gm").classList.remove("hidden");
+    PP.renderTeam();
+  });
+
+  // Modale Nouvelle Équipe
+  const openNewTeam = () => PP.openModal("modal-new-team");
+  document.getElementById("btn-open-new-team-modal").addEventListener("click", openNewTeam);
+  const studioAddTeamBtn = document.getElementById("btn-studio-add-team");
+  if (studioAddTeamBtn) studioAddTeamBtn.addEventListener("click", openNewTeam);
+
+  document.getElementById("form-modal-new-team").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("new-team-name").value.trim();
+    const budget = Number(document.getElementById("new-team-budget").value || 100000);
+    const carbon = Number(document.getElementById("new-team-carbon").value || 30);
+    const cannib = Number(document.getElementById("new-team-cannib").value || 5);
+    if (!name || !PP.state.activeSession) return;
+
+    if (PP.state.mode === "live") {
+      const { error } = await PP.state.supabase.from("teams").insert({
+        session_id: PP.state.activeSession.id,
+        name,
+        budget_initial: budget,
+        budget_current: budget,
+        carbon_score: carbon,
+        cannibalization_rate: cannib
+      });
+      if (error) {
+        PP.showToast("Erreur création équipe : " + error.message, "error");
+        return;
+      }
+      await PP.refreshAllData();
+    } else {
+      PP.state.teams.push({
+        id: "demo-team-" + Date.now(),
+        session_id: PP.state.activeSession.id,
+        name,
+        budget_initial: budget,
+        budget_current: budget,
+        carbon_score: carbon,
+        cannibalization_rate: cannib
+      });
+      PP.renderGM();
+    }
+    e.target.reset();
+    PP.closeAllModals();
+    PP.showToast(`${name} ajoutée à la session`, "success");
+  });
+
+  // Formulaire Déploiement Paradoxe
+  document.getElementById("create-paradox-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const targetId = document.getElementById("paradox-target-team").value;
+    const title = document.getElementById("paradox-title").value.trim();
+    const desc = document.getElementById("paradox-desc").value.trim();
+    if (!title || !desc) return;
+
+    await PP.deployParadoxToTarget(targetId, title, desc);
+    e.target.reset();
+  });
+
+  // Diagnostic IA
+  document.getElementById("btn-run-ia-diag").addEventListener("click", PP.runIADiagnostic);
+
+  // Note pédagogique
+  document.getElementById("create-note-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const teamId = document.getElementById("note-target-team").value || null;
+    const content = document.getElementById("note-content").value.trim();
+    if (!content || !PP.state.activeSession) return;
+
+    if (PP.state.mode === "live") {
+      const { error } = await PP.state.supabase.from("observations").insert({
+        session_id: PP.state.activeSession.id,
+        team_id: teamId,
+        author_id: PP.state.user ? PP.state.user.id : null,
+        category: "gm_note",
+        content
+      });
+      if (error) {
+        PP.showToast("Erreur : " + error.message, "error");
+        return;
+      }
+      await PP.refreshAllData();
+    } else {
+      PP.state.observations.unshift({
+        id: "demo-note-" + Date.now(),
+        session_id: PP.state.activeSession.id,
+        team_id: teamId,
+        category: "gm_note",
+        content,
+        created_at: new Date().toISOString()
+      });
+      PP.renderGM();
+    }
+    e.target.reset();
+    PP.showToast("Observation enregistrée", "success");
+  });
+
+  // Soumission Modale Validation / Complément Arbitrage
+  document.getElementById("form-modal-validate-arb").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const arbId = document.getElementById("modal-arb-id").value;
+    const teamId = document.getElementById("modal-arb-team-id").value;
+    const mode = document.getElementById("modal-arb-mode").value;
+    const msg = document.getElementById("imp-feedback-msg").value.trim();
+    const arb = PP.state.observations.find((o) => o.id === arbId);
+    if (!arb || !PP.state.activeSession) return;
+
+    const shortRef = String(arb.id).slice(0, 8);
+    const tag = mode === "validate" ? "[FEEDBACK GM • VALIDÉ]" : "[FEEDBACK GM • COMPLÉMENT]";
+    const fullFeedback = `${tag} ${msg} (Réf:${shortRef})`;
+
+    if (mode === "validate" && teamId) {
+      const dBudget = Number(document.getElementById("imp-budget").value || 0);
+      const dCarbon = Number(document.getElementById("imp-carbon").value || 0);
+      const dCannib = Number(document.getElementById("imp-cannib").value || 0);
+      const closeParadox = document.getElementById("imp-close-paradox").checked;
+
+      const team = PP.state.teams.find((t) => t.id === teamId);
+      if (team && (dBudget !== 0 || dCarbon !== 0 || dCannib !== 0)) {
+        const updates = {
+          budget_current: Math.max(0, Number(team.budget_current || 0) + dBudget),
+          carbon_score: Math.max(0, Math.min(100, Number((Number(team.carbon_score || 0) + dCarbon).toFixed(1)))),
+          cannibalization_rate: Math.max(0, Math.min(100, Number((Number(team.cannibalization_rate || 0) + dCannib).toFixed(1))))
+        };
+        if (PP.state.mode === "live") {
+          await PP.state.supabase.from("teams").update(updates).eq("id", teamId);
+        } else {
+          Object.assign(team, updates);
+        }
+      }
+
+      // Clôturer le paradoxe mentionné dans l'arbitrage si coché
+      if (closeParadox) {
+        const matchCrise = String(arb.content || "").match(/\(Crise\s*:\s*([^)]+)\)/i);
+        if (matchCrise && matchCrise[1]) {
+          const crisisTitle = matchCrise[1].trim().toLowerCase();
+          const pMatch = PP.state.paradoxes.find(
+            (p) => p.team_id === teamId && p.status === "open" && p.title.toLowerCase() === crisisTitle
+          );
+          if (pMatch) {
+            if (PP.state.mode === "live") {
+              await PP.state.supabase.from("paradoxes").update({ status: "resolved" }).eq("id", pMatch.id);
+            } else {
+              pMatch.status = "resolved";
+            }
+          }
+        }
+      }
+    }
+
+    if (PP.state.mode === "live") {
+      await PP.state.supabase.from("observations").insert({
+        session_id: PP.state.activeSession.id,
+        team_id: teamId || null,
+        author_id: PP.state.user ? PP.state.user.id : null,
+        category: "gm_note",
+        content: fullFeedback
+      });
+      await PP.refreshAllData();
+    } else {
+      PP.state.observations.unshift({
+        id: "demo-fb-" + Date.now(),
+        session_id: PP.state.activeSession.id,
+        team_id: teamId || null,
+        category: "gm_note",
+        content: fullFeedback,
+        created_at: new Date().toISOString()
+      });
+      PP.renderGM();
+    }
+
+    PP.closeAllModals();
+    PP.showToast("Retour envoyé en direct à l'équipe !", "success");
+  });
+
+  // Actualiser Audit
+  document.getElementById("btn-refresh-audit").addEventListener("click", () => PP.refreshAllData());
+};
