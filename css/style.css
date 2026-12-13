@@ -1364,3 +1364,27 @@ body.dark-mode .health-badge.danger { color: #fca5a5; }
     font-family: -apple-system, sans-serif;
   }
 }
+
+/* =========================================================
+   LOGO PERSONNALISÉ PROJECT PARADOX (CONNEXION + TOPBAR)
+   ========================================================= */
+.app-logo-badge,
+.brand-icon {
+  background-image: url("../logo.jpg") !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  overflow: hidden;
+}
+
+.app-logo-badge {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+}
+
+.app-logo-badge svg,
+.brand-icon svg {
+  display: none !important;
+}
+
