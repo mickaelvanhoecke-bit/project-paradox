@@ -1306,5 +1306,43 @@ body.dark-mode .health-badge.danger { color: #fca5a5; }
   }
 }
 
-.topbar { box-sizing: border-box !important; width: 100.topbar { box-sizing: border-box; width: 100%; max-width: 100%; overflow: hidden; gap: 6px; padding: 8px 12px; } .topbar-left, .topbar-center, .topbar-right { min-width: 0; gap: 6px; } .inline-select { max-width: 130px; } .topbar .btn-sm { padding: 5px 8px; font-size: 0.75rem; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-radius: 22px; background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06); } .topbar-left, .topbar-center, .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; } .topbar-center { background: rgba(15, 23, 42, 0.04); padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(15, 23, 42, 0.06); font-variant-numeric: tabular-nums; } .inline-select { max-width: 165px; border-radius: 999px; padding: 4px 10px; font-size: 0.8rem; } .topbar .btn-sm { border-radius: 999px; padding: 6px 11px; font-size: 0.78rem; font-weight: 500; transition: transform 0.15s ease, background-color 0.15s ease; } .topbar .btn-sm:active { transform: scale(0.97); }
+/* =========================================================
+   CORRECTIF TOPBAR : ÉVITE LA COUPURE DU BOUTON DÉCONNEXION
+   ========================================================= */
+.topbar {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+.topbar-left,
+.topbar-center,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar-right .btn,
+.topbar-right .btn-sm {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.inline-select {
+  max-width: 145px;
+}
+
