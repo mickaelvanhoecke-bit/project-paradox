@@ -1323,8 +1323,7 @@ body.dark-mode .health-badge.danger { color: #fca5a5; }
 .toast-item.error { border-left-color: var(--red); }
 
 /* =========================================================
-   SIDEBAR LATÉRALE PERMANENTE SUR MAC / DESKTOP (APPLE LIQUID GLASS)
-   & TIROIR COULISSANT SUR TABLETTE / SMARTPHONE
+   NAVIGATION LATÉRALE (MAC DESKTOP) & TIROIR (MOBILE / TABLETTE)
    ========================================================= */
 .mobile-menu-btn,
 .mobile-drawer-backdrop {
@@ -1335,7 +1334,6 @@ body.drawer-locked {
   overflow: hidden;
 }
 
-/* --- Structure de la Sidebar (commune Desktop + Mobile) --- */
 .drawer-header {
   display: flex;
   align-items: center;
@@ -1355,7 +1353,7 @@ body.drawer-locked {
 .drawer-title {
   display: block;
   font-weight: 700;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   letter-spacing: -0.015em;
   color: var(--text-main);
   line-height: 1.2;
@@ -1383,33 +1381,9 @@ body.drawer-locked {
   flex-shrink: 0;
 }
 
-.nav-pills-bar {
-  position: fixed;
-  top: 16px;
-  left: 16px;
-  bottom: 16px;
-  width: 256px;
-  margin: 0;
-  padding: 18px 14px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: stretch;
-  gap: 14px;
-  border-radius: 22px;
-  background: var(--glass-bg-strong);
-  backdrop-filter: blur(26px) saturate(180%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  z-index: 900;
-  overflow-y: auto;
-}
-
 .nav-pills-bar .glass-pill-nav {
   display: flex;
   flex-direction: column;
-  flex-wrap: nowrap;
   width: 100%;
   background: transparent;
   backdrop-filter: none;
@@ -1468,8 +1442,31 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   font-size: 0.84rem;
 }
 
-/* --- Mise en page Desktop / Mac (> 1024px) avec Sidebar fixe --- */
+/* --- MAC / DESKTOP (> 1024px) : Sidebar fixe à gauche --- */
 @media (min-width: 1025px) {
+  .nav-pills-bar {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    bottom: 16px;
+    width: 256px;
+    margin: 0;
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 14px;
+    border-radius: 22px;
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    z-index: 900;
+    overflow-y: auto;
+  }
+
   .app-container {
     margin: 0 0 0 272px;
     width: calc(100% - 272px);
@@ -1477,7 +1474,6 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     padding: 16px 26px 64px 18px;
   }
 
-  /* La topbar devient une barre de contrôle épurée (sans doublons avec la sidebar) */
   .topbar {
     padding: 10px 16px;
     border-radius: 18px;
@@ -1501,7 +1497,6 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   .topbar-right .btn-logout {
     display: none !important;
   }
-
 }
 
 @media (min-width: 1025px) and (max-width: 1260px) {
@@ -1517,9 +1512,7 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   }
 }
 
-/* =========================================================
-   RESPONSIVE TABLETTE & SMARTPHONE (<= 1024px)
-   ========================================================= */
+/* --- TABLETTE & SMARTPHONE (<= 1024px) : Tiroir caché hors écran --- */
 @media (max-width: 1024px) {
   .app-container {
     margin: 0 auto;
@@ -1535,7 +1528,6 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     grid-template-columns: 1fr;
   }
 
-  /* Bouton Hamburger (3 traits) style Apple Liquid Glass */
   .mobile-menu-btn {
     display: inline-flex;
     align-items: center;
@@ -1548,7 +1540,6 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     color: var(--text-main);
     cursor: pointer;
     flex-shrink: 0;
-    transition: background-color 0.2s ease, transform 0.15s ease;
   }
 
   .mobile-menu-btn:active {
@@ -1559,18 +1550,17 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     display: inline-flex;
   }
 
-  /* Voile d'arrière-plan */
   .mobile-drawer-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.42);
+    background: rgba(15, 23, 42, 0.45);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
     opacity: 0;
     pointer-events: none;
     z-index: 1050;
-    transition: opacity 0.26s ease;
+    transition: opacity 0.25s ease;
   }
 
   .mobile-drawer-backdrop.visible {
@@ -1578,30 +1568,37 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     pointer-events: auto;
   }
 
-  /* La sidebar devient un tiroir coulissant sur Tablette & Smartphone */
   .nav-pills-bar {
+    position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    width: 292px;
-    max-width: 84vw;
+    width: 288px;
+    max-width: 82vw;
     height: 100dvh;
+    margin: 0;
+    padding: 18px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 14px;
     border-radius: 0 22px 22px 0;
-    padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-left: none;
-    border-top: none;
-    border-bottom: none;
-    box-shadow: 12px 0 40px rgba(15, 23, 42, 0.22);
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border-right: 1px solid var(--glass-border);
+    box-shadow: 12px 0 40px rgba(15, 23, 42, 0.24);
     z-index: 1100;
-    transform: translateX(-105%);
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    transform: translateX(-110%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow-y: auto;
   }
 
   .nav-pills-bar.drawer-open {
     transform: translateX(0);
   }
 
-  /* On évite les doublons dans la topbar tablette aussi */
   .topbar-right #btn-export-pdf,
   .topbar-right #btn-switch-to-team,
   .topbar-right .btn-logout {
@@ -1609,6 +1606,7 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   }
 }
 
+/* --- SMARTPHONE (<= 680px) : Topbar compacte & cartes aérées --- */
 @media (max-width: 680px) {
   .app-container {
     padding: 12px 14px 48px;
@@ -1620,7 +1618,7 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
 
   .topbar {
     padding: 10px 12px;
-    gap: 10px;
+    gap: 8px;
     border-radius: 20px;
     margin-bottom: 14px;
   }
@@ -1630,6 +1628,12 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     min-width: 0;
     gap: 8px;
     flex-wrap: nowrap;
+  }
+
+  .topbar-left .brand-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
   }
 
   .brand-info {
@@ -1643,7 +1647,7 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   }
 
   .brand-name {
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -1665,11 +1669,6 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     flex: 0 0 auto;
     margin-left: auto;
     gap: 6px;
-  }
-
-  .topbar-right .btn-sm {
-    padding: 6px 10px;
-    font-size: 0.74rem;
   }
 
   .topbar-center {
