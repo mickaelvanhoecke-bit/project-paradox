@@ -357,23 +357,33 @@ body.dark-mode .btn-danger-soft {
 }
 
 /* =========================================================
-   CONTENEUR PRINCIPAL & TOPBAR (UNE SEULE LIGNE GARANTIE)
+   CONTENEUR PRINCIPAL & TOPBAR ÉPURÉE (NO CLIPPING)
    ========================================================= */
 .app-container {
-  max-width: 1320px;
+  max-width: 1280px;
+  width: 100%;
   margin: 0 auto;
-  padding: 20px 24px 60px;
+  padding: 18px 24px 64px;
+  box-sizing: border-box;
 }
 
 .topbar {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
-  border-radius: var(--radius-pill);
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 18px;
+  border-radius: 20px;
   margin-bottom: 18px;
-  flex-wrap: nowrap;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
 }
 
 .topbar-left,
@@ -381,15 +391,32 @@ body.dark-mode .btn-danger-soft {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar-left {
+  flex: 0 1 auto;
+}
+
+.topbar-center {
+  flex: 1 1 auto;
+  justify-content: center;
+  gap: 6px;
+}
+
+.topbar-right {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .brand-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
-  display: flex;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #fff;
@@ -407,18 +434,19 @@ body.dark-mode .btn-danger-soft {
 .brand-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   white-space: nowrap;
 }
 
 .brand-name {
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 0.95rem;
+  letter-spacing: -0.015em;
   white-space: nowrap;
 }
 
 .session-sub {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   display: block;
   white-space: nowrap;
@@ -428,33 +456,33 @@ body.dark-mode .btn-danger-soft {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  max-width: 210px;
+  max-width: 150px;
 }
 
 .bold-select {
   color: var(--text-main);
   font-weight: 700;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
 }
 
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
+  gap: 5px;
+  padding: 2px 9px;
   border-radius: var(--radius-pill);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .status-pill.live,
 .status-pill.running {
-  background: rgba(16, 185, 129, 0.15);
+  background: rgba(16, 185, 129, 0.14);
   color: #059669;
 }
 
@@ -464,18 +492,18 @@ body.dark-mode .status-pill.running {
 }
 
 .status-pill.paused {
-  background: rgba(245, 158, 11, 0.16);
+  background: rgba(245, 158, 11, 0.14);
   color: #d97706;
 }
 
 .status-pill .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
 
-/* Contrôles Topbar */
+/* Contrôles épurés dans la topbar */
 .phase-control,
 .timer-control,
 .team-badge-selector,
@@ -483,30 +511,31 @@ body.dark-mode .status-pill.running {
 .timer-readonly {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--input-bg);
+  gap: 5px;
+  background: rgba(148, 163, 184, 0.1);
   border: 1px solid var(--input-border);
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   white-space: nowrap;
 }
 
 .phase-pills {
   display: inline-flex;
-  gap: 3px;
+  gap: 2px;
 }
 
 .phase-btn {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font-weight: 700;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .phase-btn.active {
@@ -516,36 +545,36 @@ body.dark-mode .status-pill.running {
 
 .compact-select {
   width: auto;
-  padding: 6px 12px;
+  padding: 4px 10px;
   border-radius: var(--radius-pill);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
 .timer-text {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
 }
 
 .icon-chip {
-  background: rgba(148, 163, 184, 0.15);
+  background: rgba(148, 163, 184, 0.14);
   border: none;
   color: var(--text-main);
-  padding: 3px 7px;
-  border-radius: 999px;
-  font-size: 0.74rem;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .icon-chip:hover {
-  background: rgba(59, 91, 253, 0.2);
+  background: rgba(59, 91, 253, 0.18);
 }
 
 .lock-chip.locked {
-  background: rgba(239, 68, 68, 0.18);
+  background: rgba(239, 68, 68, 0.16);
   color: #dc2626;
 }
 
@@ -557,13 +586,43 @@ body.dark-mode .lock-chip.locked {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--primary);
   color: #fff;
   font-weight: 700;
+  font-size: 0.74rem;
+}
+
+.topbar .btn-sm,
+.topbar-right .btn,
+.topbar-right .btn-sm {
+  padding: 6px 12px;
   font-size: 0.78rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.topbar .icon-circle {
+  width: 30px;
+  height: 30px;
+}
+
+/* Passage souple sur 2 lignes si l'espace horizontal est limité */
+@media (max-width: 1220px) {
+  .topbar {
+    border-radius: 18px;
+    padding: 10px 14px;
+  }
+  .topbar-center {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
 }
 
 /* Bandeau Verrouillage Équipe */
@@ -1305,44 +1364,3 @@ body.dark-mode .health-badge.danger { color: #fca5a5; }
     font-family: -apple-system, sans-serif;
   }
 }
-
-/* =========================================================
-   CORRECTIF TOPBAR : ÉVITE LA COUPURE DU BOUTON DÉCONNEXION
-   ========================================================= */
-.topbar {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 16px;
-  border-radius: 22px;
-  overflow: hidden;
-}
-
-.topbar-left,
-.topbar-center,
-.topbar-right {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.topbar-right .btn,
-.topbar-right .btn-sm {
-  flex-shrink: 0;
-  padding: 6px 10px;
-  font-size: 0.78rem;
-}
-
-.inline-select {
-  max-width: 145px;
-}
-
