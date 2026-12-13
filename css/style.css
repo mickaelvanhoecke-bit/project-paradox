@@ -1624,7 +1624,7 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   }
 
   .topbar-left {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     gap: 8px;
     flex-wrap: nowrap;
