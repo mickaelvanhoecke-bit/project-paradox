@@ -1322,7 +1322,9 @@ body.dark-mode .health-badge.danger { color: #fca5a5; }
 .toast-item.warning { border-left-color: var(--amber); }
 .toast-item.error { border-left-color: var(--red); }
 
-/* Responsive */
+/* =========================================================
+   RESPONSIVE SMARTPHONE & TABLETTE (DESIGN SYSTEM APPLE iOS)
+   ========================================================= */
 @media (max-width: 1080px) {
   .topbar {
     flex-wrap: wrap;
@@ -1331,11 +1333,212 @@ body.dark-mode .health-badge.danger { color: #fca5a5; }
   .kpi-grid-3,
   .two-col-layout,
   .studio-grid,
-  .roadmap-grid {
-    grid-template-columns: 1fr;
-  }
+  .roadmap-grid,
   .teams-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  /* Conteneur & Respiration mobile */
+  .app-container {
+    padding: 12px 14px 48px;
+  }
+
+  .glass-card {
+    border-radius: 20px;
+  }
+
+  /* 1. Topbar compacte 2 étages propres */
+  .topbar {
+    padding: 12px 14px;
+    gap: 10px;
+    border-radius: 20px;
+    margin-bottom: 12px;
+  }
+
+  .topbar-left {
+    flex: 1 1 calc(100% - 148px);
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .brand-info {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .brand-title-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .brand-name {
+    font-size: 0.92rem;
+  }
+
+  .session-sub,
+  .inline-select {
+    font-size: 0.72rem;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-right {
+    flex: 0 0 auto;
+    margin-left: auto;
+    gap: 6px;
+  }
+
+  .topbar-right .btn-sm {
+    padding: 6px 10px;
+    font-size: 0.74rem;
+  }
+
+  /* Zone centrale transformée en ruban horizontal fluide ou grille compacte */
+  .topbar-center {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-top: 8px;
+    padding-bottom: 2px;
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
+    gap: 6px;
+  }
+
+  .topbar-center::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phase-control,
+  .timer-control,
+  .team-badge-selector,
+  .phase-pill-readonly,
+  .timer-readonly,
+  .topbar-center .status-pill,
+  .topbar-center .compact-select {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    padding: 4px 9px;
+  }
+
+  /* 2. Navigation Onglets façon Segmented Control iOS */
+  .nav-pills-bar {
+    margin-bottom: 14px;
+    width: 100%;
+  }
+
+  .glass-pill-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    border-radius: 16px;
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .glass-pill-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+  }
+
+  /* 3. Carte Héro Équipe : évite l'écrasement du texte */
+  .team-hero-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+
+  .team-hero-left {
+    width: 100%;
+    gap: 12px;
+  }
+
+  .team-hero-left h2 {
+    font-size: 1.2rem;
+    line-height: 1.2;
+  }
+
+  .team-hero-card .health-badge {
+    align-self: flex-start;
+    font-size: 0.74rem;
+    padding: 4px 10px;
+  }
+
+  /* Dernier retour GM sur mobile */
+  .feedback-highlight-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 15px 16px;
+    gap: 12px;
+  }
+
+  .feedback-highlight-card .btn {
+    width: 100%;
+  }
+
+  /* 4. Cartes KPI & Jauges compactes */
+  .kpi-grid-3 {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .kpi-card,
+  .gauge-card,
+  .panel-card,
+  .team-gm-card {
+    padding: 16px 18px;
+  }
+
+  .kpi-value,
+  .gauge-big-val {
+    font-size: 1.55rem;
+  }
+
+  .kpi-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    font-size: 1.1rem;
+  }
+
+  /* Formulaires & Grilles internes */
+  .form-row-2,
+  .form-row-3,
+  .demo-buttons-row {
+    grid-template-columns: 1fr;
+  }
+
+  .section-header-row,
+  .panel-header-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .login-card {
+    padding: 28px 20px;
+  }
+
+  .modal-box {
+    padding: 20px 18px;
   }
 }
 
