@@ -1,5 +1,5 @@
 /* =========================================================
-   MODULE STUDIO : SESSIONS, SCÉNARIOS & BIBLIOTHÈQUE DE CRISES
+   MODULE STUDIO : SESSIONS, CRISES & DROITS UTILISATEURS (v4.1)
    ========================================================= */
 window.PP = window.PP || {};
 
@@ -57,6 +57,7 @@ PP.renderStudio = function () {
   PP.renderStudioSessions();
   PP.renderStudioCards();
   PP.renderStudioTeams();
+  PP.renderStudioAccess();
   PP.syncCardPresetDropdown();
 };
 
@@ -137,7 +138,7 @@ PP.renderStudioTeams = function () {
   container.innerHTML = `
     <div class="teams-grid">
       ${teams.map((t) => {
-        const slug = t.name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, ".");
+        const slug = t.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, ".");
         const suggestedEmail = `${slug}@paradox.local`;
         return `
           <div class="item-card">
@@ -151,9 +152,10 @@ PP.renderStudioTeams = function () {
               Carbone : <strong>${Number(t.carbon_score).toFixed(1)} tCO₂</strong> •
               Cannib. : <strong>${Number(t.cannibalization_rate).toFixed(1)} %</strong>
             </div>
-            <div class="gm-reply-box" style="margin-top:10px;">
-              <strong>Accès étudiant suggéré :</strong> <code>${PP.escapeHtml(suggestedEmail)}</code>
-              <button type="button" class="icon-chip" style="margin-left:6px;" onclick="navigator.clipboard.writeText('${suggestedEmail}'); PP.showToast('Email copié : ${suggestedEmail}', 'success')">📋 Copier</button>
+            <div class="gm-reply-box" style="margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+              <span><strong>Accès suggéré :</strong> <code>${PP.escapeHtml(suggestedEmail)}</code></span>
+              <button type="button" class="icon-chip" onclick="navigator.clipboard.writeText('${suggestedEmail}'); PP.showToast('Email copié : ${suggestedEmail}', 'success')">📋 Copier</button>
+              <button type="button" class="icon-chip" onclick="PP.prefillAccessForm('${suggestedEmail}', '${t.id}')">🔐 Attribuer</button>
             </div>
           </div>
         `;
@@ -162,10 +164,116 @@ PP.renderStudioTeams = function () {
   `;
 };
 
+/* =========================================================
+   GESTION DES DROITS & ACCÈS UTILISATEURS (BLOC 4 STUDIO)
+   ========================================================= */
+PP.prefillAccessForm = function (email, teamId) {
+  const emailInput = document.getElementById("access-email");
+  const roleSelect = document.getElementById("access-role");
+  const teamSelect = document.getElementById("access-team-select");
+  if (emailInput) emailInput.value = email;
+  if (roleSelect) roleSelect.value = "team";
+  if (teamSelect) {
+    teamSelect.disabled = false;
+    teamSelect.value = teamId || "";
+  }
+  if (emailInput) emailInput.scrollIntoView({ behavior: "smooth", block: "center" });
+  PP.showToast(`Formulaire d'accès pré-rempli pour ${email}`, "info");
+};
+
+PP.renderStudioAccess = function () {
+  const teamSelect = document.getElementById("access-team-select");
+  const list = document.getElementById("studio-access-list");
+  const counter = document.getElementById("studio-access-count");
+  const teams = PP.state.teams || [];
+  const rules = PP.state.accessRules || [];
+
+  if (teamSelect) {
+    const prev = teamSelect.value || "";
+    teamSelect.innerHTML = `<option value="">— Toutes / Non applicable (GM) —</option>` +
+      teams.map((t) => `<option value="${t.id}">${PP.escapeHtml(t.name)}</option>`).join("");
+    teamSelect.value = prev;
+  }
+
+  if (counter) {
+    counter.textContent = `${rules.length} accès`;
+  }
+
+  if (!list) return;
+
+  if (rules.length === 0) {
+    list.innerHTML = `<p class="muted-text">Aucun accès personnalisé configuré pour cette session. Ajoutez un e-mail ci-dessus pour attribuer un rôle.</p>`;
+    return;
+  }
+
+  list.innerHTML = rules.map((r) => {
+    const team = teams.find((t) => t.id === r.team_id);
+    const isGM = r.role === "gm";
+    const isActive = r.active !== false;
+    return `
+      <div class="item-card ${isActive ? "" : "paradox-resolved"}">
+        <div class="item-top-row">
+          <span class="pill-counter ${isGM ? "" : "amber"}">
+            ${isGM ? "🎛 Maître du Jeu" : `🛡 ${PP.escapeHtml(team ? team.name : "Équipe")}`}
+          </span>
+          <span class="tag-pill ${isActive ? "green" : ""}" style="${isActive ? "" : "background:rgba(239,68,68,0.14); color:#dc2626;"}">
+            ${isActive ? "● Actif" : "● Suspendu"}
+          </span>
+        </div>
+        <div class="item-title">${PP.escapeHtml(r.email)}</div>
+        <div class="item-actions-row">
+          <button type="button" class="btn btn-glass btn-sm" onclick="PP.toggleUserAccessStatus('${PP.escapeHtml(r.email)}', ${!isActive})">
+            ${isActive ? "⏸ Suspendre" : "▶ Réactiver"}
+          </button>
+          <button type="button" class="btn btn-danger-soft btn-sm" onclick="PP.deleteUserAccess('${PP.escapeHtml(r.email)}')">
+            🗑 Supprimer
+          </button>
+        </div>
+      </div>
+    `;
+  }).join("");
+};
+
+PP.toggleUserAccessStatus = async function (email, nextActive) {
+  if (PP.state.mode === "live") {
+    const { error } = await PP.state.supabase
+      .from("user_access_rules")
+      .update({ active: nextActive })
+      .eq("email", email);
+    if (error) {
+      PP.showToast("Erreur droits : " + error.message, "error");
+      return;
+    }
+    await PP.refreshAllData();
+  } else {
+    const r = (PP.state.accessRules || []).find((x) => x.email === email);
+    if (r) r.active = nextActive;
+    PP.renderStudioAccess();
+  }
+  PP.showToast(nextActive ? `Accès réactivé pour ${email}` : `Accès suspendu pour ${email}`, "info");
+};
+
+PP.deleteUserAccess = async function (email) {
+  if (PP.state.mode === "live") {
+    const { error } = await PP.state.supabase
+      .from("user_access_rules")
+      .delete()
+      .eq("email", email);
+    if (error) {
+      PP.showToast("Erreur suppression : " + error.message, "error");
+      return;
+    }
+    await PP.refreshAllData();
+  } else {
+    PP.state.accessRules = (PP.state.accessRules || []).filter((x) => x.email !== email);
+    PP.renderStudioAccess();
+  }
+  PP.showToast(`Accès supprimé pour ${email}`, "info");
+};
+
 PP.loadCardIntoForm = function (cardId) {
   const card = PP.getCrisisCards().find((c) => c.id === cardId);
   if (!card) return;
-  // Basculer sur l'onglet Paradoxes & Crises et pré-remplir
   const tabBtn = document.querySelector('#gm-nav-tabs .nav-tab[data-tab="gm-tab-paradoxes"]');
   if (tabBtn) tabBtn.click();
   document.getElementById("paradox-card-preset").value = card.id;
@@ -218,7 +326,6 @@ PP.resetTeamGauges = async function (teamId) {
 };
 
 PP.bindStudioEvents = function () {
-  // Sélection carte dans onglet Paradoxes
   const presetSelect = document.getElementById("paradox-card-preset");
   if (presetSelect) {
     presetSelect.addEventListener("change", (e) => {
@@ -230,7 +337,56 @@ PP.bindStudioEvents = function () {
     });
   }
 
-  // Ajouter carte bibliothèque
+  // Formulaire Droits & Accès Utilisateurs
+  const accessRoleSelect = document.getElementById("access-role");
+  const accessTeamSelect = document.getElementById("access-team-select");
+  if (accessRoleSelect && accessTeamSelect) {
+    accessRoleSelect.addEventListener("change", () => {
+      const isGM = accessRoleSelect.value === "gm";
+      accessTeamSelect.disabled = isGM;
+      if (isGM) accessTeamSelect.value = "";
+    });
+  }
+
+  const addAccessForm = document.getElementById("studio-add-access-form");
+  if (addAccessForm) {
+    addAccessForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("access-email").value.trim().toLowerCase();
+      const role = document.getElementById("access-role").value || "team";
+      const teamId = role === "gm" ? null : (document.getElementById("access-team-select").value || null);
+      if (!email) return;
+
+      const payload = {
+        email,
+        role,
+        team_id: teamId,
+        active: true
+      };
+
+      if (PP.state.mode === "live") {
+        const { error } = await PP.state.supabase
+          .from("user_access_rules")
+          .upsert(payload, { onConflict: "email" });
+        if (error) {
+          PP.showToast("Erreur table user_access_rules : " + error.message, "error");
+          return;
+        }
+        await PP.refreshAllData();
+      } else {
+        PP.state.accessRules = PP.state.accessRules || [];
+        const idx = PP.state.accessRules.findIndex((x) => x.email === email);
+        if (idx >= 0) PP.state.accessRules[idx] = payload;
+        else PP.state.accessRules.unshift(payload);
+        PP.renderStudioAccess();
+      }
+
+      addAccessForm.reset();
+      if (accessTeamSelect) accessTeamSelect.disabled = false;
+      PP.showToast(`Droits enregistrés pour ${email}`, "success");
+    });
+  }
+
   const addCardForm = document.getElementById("studio-add-card-form");
   if (addCardForm) {
     addCardForm.addEventListener("submit", (e) => {
@@ -254,7 +410,6 @@ PP.bindStudioEvents = function () {
     });
   }
 
-  // Restaurer cartes modèles
   const resetCardsBtn = document.getElementById("btn-reset-default-cards");
   if (resetCardsBtn) {
     resetCardsBtn.addEventListener("click", () => {
@@ -264,7 +419,6 @@ PP.bindStudioEvents = function () {
     });
   }
 
-  // Créer une nouvelle session
   const createSessionForm = document.getElementById("studio-create-session-form");
   if (createSessionForm) {
     createSessionForm.addEventListener("submit", async (e) => {
@@ -277,7 +431,6 @@ PP.bindStudioEvents = function () {
       const teamNames = ["Équipe Alpha", "Équipe Bêta", "Équipe Gamma", "Équipe Delta", "Équipe Epsilon", "Équipe Zêta"];
 
       if (PP.state.mode === "live") {
-        // Récupérer un scenario_id existant si nécessaire
         let scenarioId = PP.state.activeSession ? PP.state.activeSession.scenario_id : null;
         if (!scenarioId) {
           const { data: scens } = await PP.state.supabase.from("scenarios").select("id").limit(1);

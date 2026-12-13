@@ -1,5 +1,5 @@
 /* =========================================================
-   MODULE CONSOLE MAÎTRE DU JEU (GM v4)
+   MODULE CONSOLE MAÎTRE DU JEU (GM v4.1 — Audit Lisible)
    ========================================================= */
 window.PP = window.PP || {};
 
@@ -211,7 +211,6 @@ PP.renderGMParadoxes = function (paradoxes, teams) {
 };
 
 PP.renderGMInbox = function (observations, teams) {
-  // Filtrer les messages système de config
   const visibleObs = observations.filter((o) => !String(o.content || "").startsWith("[SYS_CONFIG]"));
 
   const arbitrages = visibleObs.filter((o) => String(o.content || "").startsWith("[ARBITRAGE"));
@@ -229,7 +228,6 @@ PP.renderGMInbox = function (observations, teams) {
       !String(o.content || "").startsWith("Alerte IA")
   );
 
-  // Compter les arbitrages pas encore validés
   const pendingArbs = arbitrages.filter((arb) => {
     const shortRef = String(arb.id).slice(0, 8);
     return !feedbacks.some((fb) => String(fb.content || "").includes(`Réf:${shortRef}`) && String(fb.content || "").includes("VALIDÉ"));
@@ -336,6 +334,117 @@ PP.renderGMInbox = function (observations, teams) {
   }
 };
 
+/* =========================================================
+   JOURNAL D'AUDIT LISIBLE (TRADUCTION HUMAINE + DÉTAILS JSON)
+   ========================================================= */
+PP.formatAuditEntry = function (log) {
+  const teams = PP.state.teams || [];
+  const data = log.new_data || log.old_data || {};
+  const action = String(log.action || "UPDATE").toUpperCase();
+  const table = String(log.table_name || "").toLowerCase();
+
+  const statusLabels = {
+    pending: "En attente",
+    running: "En cours",
+    paused: "En pause",
+    finished: "Terminée",
+    open: "Ouvert",
+    resolved: "Clôturé",
+    locked: "Verrouillé"
+  };
+
+  const findTeamName = (teamId) => {
+    if (!teamId) return null;
+    const t = teams.find((x) => x.id === teamId);
+    return t ? t.name : "Équipe";
+  };
+
+  if (table === "sessions") {
+    const phase = data.current_phase ? `Phase ${data.current_phase}` : "";
+    const st = statusLabels[data.status] || data.status || "";
+    const sessionName = data.name ? `« ${data.name} »` : "Session";
+    const verb = action === "INSERT" ? "Session créée" : "Session mise à jour";
+    const details = [phase, st ? `Statut : ${st}` : ""].filter(Boolean).join(" • ");
+    return {
+      badge: "🎯 Session",
+      badgeClass: "",
+      title: `${verb} — ${sessionName}`,
+      description: details || "Paramètres de session modifiés."
+    };
+  }
+
+  if (table === "teams") {
+    const name = data.name || findTeamName(data.id) || "Équipe";
+    const budget = data.budget_current !== undefined ? PP.formatMoney(data.budget_current) : null;
+    const carbon = data.carbon_score !== undefined ? `${Number(data.carbon_score).toFixed(1)} tCO₂` : null;
+    const cannib = data.cannibalization_rate !== undefined ? `${Number(data.cannibalization_rate).toFixed(1)} %` : null;
+    const metrics = [
+      budget ? `Budget : ${budget}` : "",
+      carbon ? `Carbone : ${carbon}` : "",
+      cannib ? `Cannib. : ${cannib}` : ""
+    ].filter(Boolean).join(" • ");
+    return {
+      badge: action === "INSERT" ? "➕ Nouvelle équipe" : "📊 Jauges équipe",
+      badgeClass: "",
+      title: name,
+      description: metrics || "Données d'équipe mises à jour."
+    };
+  }
+
+  if (table === "paradoxes") {
+    const teamName = findTeamName(data.team_id);
+    const st = statusLabels[data.status] || data.status || "";
+    const title = data.title || "Paradoxe";
+    return {
+      badge: "⚡ Paradoxe",
+      badgeClass: data.status === "open" ? "amber" : "",
+      title: `${title}${teamName ? ` (${teamName})` : ""}`,
+      description: `${action === "INSERT" ? "Déployé" : "Statut"} : ${st || "mis à jour"}${data.description ? ` — ${String(data.description).slice(0, 120)}` : ""}`
+    };
+  }
+
+  if (table === "observations") {
+    const content = String(data.content || "");
+    const teamName = findTeamName(data.team_id);
+    if (content.startsWith("[SYS_CONFIG]")) {
+      const isLocked = content.includes("true");
+      return {
+        badge: "⚙️ Configuration",
+        badgeClass: "",
+        title: `Verrouillage strict à 00:00 ${isLocked ? "activé" : "désactivé"}`,
+        description: "Paramètre système enregistré sur la session."
+      };
+    }
+    const isArb = content.startsWith("[ARBITRAGE");
+    const isFb = content.startsWith("[FEEDBACK GM");
+    const isIa = data.category === "ia_alert" || content.startsWith("Alerte IA");
+    return {
+      badge: isArb ? "📨 Arbitrage" : isFb ? "📤 Feedback GM" : isIa ? "✨ Alerte IA" : "✎ Note",
+      badgeClass: isArb ? "amber" : "",
+      title: teamName ? `${teamName}` : "Observation de session",
+      description: content.slice(0, 180) + (content.length > 180 ? "…" : "")
+    };
+  }
+
+  if (table === "user_access_rules" || table === "profiles") {
+    const email = data.email || data.display_name || "Utilisateur";
+    const roleLabel = data.role === "gm" ? "Maître du Jeu" : "Équipe";
+    return {
+      badge: "🔐 Droits d'accès",
+      badgeClass: "",
+      title: `${email} → ${roleLabel}`,
+      description: data.active === false ? "Accès suspendu" : "Accès actif"
+    };
+  }
+
+  return {
+    badge: `${action} • ${table || "Système"}`,
+    badgeClass: "",
+    title: `Événement ${table || "base de données"}`,
+    description: "Modification enregistrée dans le journal immuable."
+  };
+};
+
 PP.renderGMAudit = function () {
   const list = document.getElementById("gm-audit-list");
   if (!list) return;
@@ -346,14 +455,22 @@ PP.renderGMAudit = function () {
   }
 
   list.innerHTML = logs.map((log) => {
-    const summary = log.new_data ? JSON.stringify(log.new_data) : "";
+    const info = PP.formatAuditEntry(log);
+    const rawJson = log.new_data ? JSON.stringify(log.new_data, null, 2) : "";
     return `
       <div class="item-card">
         <div class="item-top-row">
-          <span class="pill-counter">${PP.escapeHtml(log.action || "UPDATE")} • ${PP.escapeHtml(log.table_name || "")}</span>
+          <span class="pill-counter ${info.badgeClass}">${PP.escapeHtml(info.badge)}</span>
           <span class="muted-text">${PP.formatTime(log.created_at)}</span>
         </div>
-        <div class="item-body" style="font-family:monospace; font-size:0.78rem;">${PP.escapeHtml(summary)}</div>
+        <div class="item-title">${PP.escapeHtml(info.title)}</div>
+        <div class="item-body">${PP.escapeHtml(info.description)}</div>
+        ${rawJson ? `
+          <details style="margin-top:8px;">
+            <summary class="muted-text" style="cursor:pointer; font-size:0.76rem;">Voir détails techniques (JSON)</summary>
+            <pre style="margin-top:6px; padding:10px; border-radius:10px; background:rgba(15,23,42,0.06); font-size:0.72rem; overflow-x:auto; white-space:pre-wrap; word-break:break-word;">${PP.escapeHtml(rawJson)}</pre>
+          </details>
+        ` : ""}
       </div>
     `;
   }).join("");
@@ -371,7 +488,6 @@ PP.adjustTeamMetric = async function (teamId, field, delta) {
   if (field === "carbon_score") nextVal = Math.max(0, Math.min(100, Number(nextVal.toFixed(1))));
   if (field === "cannibalization_rate") nextVal = Math.max(0, Math.min(100, Number(nextVal.toFixed(1))));
 
-  // Mise à jour optimiste immédiate
   team[field] = nextVal;
   PP.renderGM();
 
@@ -605,7 +721,6 @@ PP.exportDebriefingPDF = function () {
 };
 
 PP.bindGMEvents = function () {
-  // Onglets principaux GM
   document.querySelectorAll("#gm-nav-tabs .nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#gm-nav-tabs .nav-tab").forEach((b) => b.classList.remove("active"));
@@ -616,7 +731,6 @@ PP.bindGMEvents = function () {
     });
   });
 
-  // Sous-onglets Inbox GM
   document.querySelectorAll("#gm-inbox-subtabs .sub-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#gm-inbox-subtabs .sub-tab").forEach((b) => b.classList.remove("active"));
@@ -627,13 +741,11 @@ PP.bindGMEvents = function () {
     });
   });
 
-  // Sélecteur de session topbar
   const sessSelect = document.getElementById("gm-session-select");
   if (sessSelect) {
     sessSelect.addEventListener("change", (e) => PP.switchActiveSession(e.target.value));
   }
 
-  // Phases 1..4
   document.querySelectorAll("#gm-phase-pills .phase-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const phase = Number(btn.dataset.phase);
@@ -650,7 +762,6 @@ PP.bindGMEvents = function () {
     });
   });
 
-  // Statut session
   const statusSelect = document.getElementById("gm-status-select");
   if (statusSelect) {
     statusSelect.addEventListener("change", async (e) => {
@@ -668,7 +779,6 @@ PP.bindGMEvents = function () {
     });
   }
 
-  // Chrono contrôles
   document.getElementById("gm-timer-toggle").addEventListener("click", async () => {
     PP.state.timerRunning = !PP.state.timerRunning;
     document.getElementById("gm-timer-toggle").textContent = PP.state.timerRunning ? "⏸" : "▶";
@@ -693,7 +803,6 @@ PP.bindGMEvents = function () {
     await PP.syncTimerToBackend();
   });
 
-  // Verrouillage strict à 00:00
   document.getElementById("gm-strict-lock-btn").addEventListener("click", async () => {
     PP.state.strictLock = !PP.state.strictLock;
     PP.renderGM();
@@ -713,10 +822,8 @@ PP.bindGMEvents = function () {
     );
   });
 
-  // Export PDF
   document.getElementById("btn-export-pdf").addEventListener("click", PP.exportDebriefingPDF);
 
-  // Basculer vers Aperçu Équipe
   document.getElementById("btn-switch-to-team").addEventListener("click", () => {
     document.getElementById("gm-view").classList.add("hidden");
     document.getElementById("team-view").classList.remove("hidden");
@@ -724,7 +831,6 @@ PP.bindGMEvents = function () {
     PP.renderTeam();
   });
 
-  // Modale Nouvelle Équipe
   const openNewTeam = () => PP.openModal("modal-new-team");
   document.getElementById("btn-open-new-team-modal").addEventListener("click", openNewTeam);
   const studioAddTeamBtn = document.getElementById("btn-studio-add-team");
@@ -769,7 +875,6 @@ PP.bindGMEvents = function () {
     PP.showToast(`${name} ajoutée à la session`, "success");
   });
 
-  // Formulaire Déploiement Paradoxe
   document.getElementById("create-paradox-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const targetId = document.getElementById("paradox-target-team").value;
@@ -781,10 +886,8 @@ PP.bindGMEvents = function () {
     e.target.reset();
   });
 
-  // Diagnostic IA
   document.getElementById("btn-run-ia-diag").addEventListener("click", PP.runIADiagnostic);
 
-  // Note pédagogique
   document.getElementById("create-note-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const teamId = document.getElementById("note-target-team").value || null;
@@ -819,7 +922,6 @@ PP.bindGMEvents = function () {
     PP.showToast("Observation enregistrée", "success");
   });
 
-  // Soumission Modale Validation / Complément Arbitrage
   document.getElementById("form-modal-validate-arb").addEventListener("submit", async (e) => {
     e.preventDefault();
     const arbId = document.getElementById("modal-arb-id").value;
@@ -853,7 +955,6 @@ PP.bindGMEvents = function () {
         }
       }
 
-      // Clôturer le paradoxe mentionné dans l'arbitrage si coché
       if (closeParadox) {
         const matchCrise = String(arb.content || "").match(/\(Crise\s*:\s*([^)]+)\)/i);
         if (matchCrise && matchCrise[1]) {
@@ -897,6 +998,5 @@ PP.bindGMEvents = function () {
     PP.showToast("Retour envoyé en direct à l'équipe !", "success");
   });
 
-  // Actualiser Audit
   document.getElementById("btn-refresh-audit").addEventListener("click", () => PP.refreshAllData());
 };
