@@ -116,7 +116,7 @@
   </section>
 
   <!-- =========================================================
-       ÉCRAN 2 : CONSOLE MAÎTRE DU JEU (GM + STUDIO)
+       ÉCRAN 2 : CONSOLE MAÎTRE DU JEU (GM + STUDIO + ADMIN)
        ========================================================= -->
   <main id="gm-view" class="app-container hidden">
     <!-- Topbar GM -->
@@ -232,6 +232,9 @@
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-audit">
           🛡 Audit Immuable
+        </button>
+        <button type="button" class="nav-tab" data-tab="gm-tab-admin">
+          👥 Administration
         </button>
       </div>
       <div class="drawer-footer">
@@ -566,6 +569,49 @@
           </button>
         </div>
         <div id="gm-audit-list" class="stack-list"></div>
+      </div>
+    </section>
+
+    <!-- ONGLET GM 6 : ADMINISTRATION DES COMPTES -->
+    <section id="gm-tab-admin" class="tab-panel hidden">
+      <div class="two-col-layout">
+        <div class="glass-card panel-card">
+          <h3>➕ Créer un compte utilisateur</h3>
+          <p class="muted-text">Crée le compte Auth Supabase et synchronise profil + accès.</p>
+          <form id="gm-admin-create-form">
+            <div class="form-group">
+              <label for="admin-create-email">Adresse e-mail</label>
+              <input type="email" id="admin-create-email" required placeholder="equipe1@ecole.fr" />
+            </div>
+            <div class="form-group">
+              <label for="admin-create-password">Mot de passe initial (8 car. min.)</label>
+              <input type="password" id="admin-create-password" minlength="8" required />
+            </div>
+            <div class="form-group">
+              <label for="admin-create-role">Rôle</label>
+              <select id="admin-create-role" class="glass-select">
+                <option value="team" selected>Équipe</option>
+                <option value="gm">Maître du Jeu</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="admin-create-team">ID d'équipe (optionnel)</label>
+              <input type="text" id="admin-create-team" placeholder="Ex : equipe-alpha" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Créer le compte</button>
+          </form>
+        </div>
+
+        <div class="glass-card panel-card">
+          <div class="panel-header-row">
+            <div>
+              <h3>🔑 Comptes &amp; réinitialisation</h3>
+              <p class="muted-text">Définir un nouveau mot de passe pour un compte existant.</p>
+            </div>
+            <button type="button" id="btn-admin-refresh-users" class="btn btn-glass btn-sm">↻ Actualiser</button>
+          </div>
+          <div id="gm-admin-users-list" class="stack-list"></div>
+        </div>
       </div>
     </section>
   </main>
