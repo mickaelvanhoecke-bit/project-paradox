@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v8.1 iPhone fix -->
+<!-- v10 Organic Liquid Glass -->
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project Paradox" />
   <meta name="theme-color" content="#0b1020" />
-  <link rel="stylesheet" href="css/style.css?v=8" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="light-mode">
@@ -203,7 +203,7 @@
       </div>
     </header>
 
-    <!-- Navigation GM (Barre horizontale sur Desktop / Menu latéral sur Tablette & Smartphone) -->
+    <!-- Navigation GM -->
     <nav class="nav-pills-bar" id="gm-nav-drawer" aria-label="Navigation Maître du Jeu">
       <div class="drawer-header">
         <div class="drawer-brand">
@@ -289,7 +289,6 @@
     <!-- ONGLET GM 2 : PARADOXES & CRISES -->
     <section id="gm-tab-paradoxes" class="tab-panel hidden">
       <div class="two-col-layout">
-        <!-- Colonne gauche : Déclenchement rapide (Bibliothèque + Libre) -->
         <div class="glass-card panel-card">
           <div class="panel-header">
             <h3>⚡ Déclencher une crise / un paradoxe</h3>
@@ -332,7 +331,6 @@
           </form>
         </div>
 
-        <!-- Colonne droite : Liste des paradoxes de la session -->
         <div class="glass-card panel-card">
           <div class="panel-header-row">
             <div>
@@ -349,7 +347,6 @@
     <!-- ONGLET GM 3 : BOÎTE DE RÉCEPTION ARBITRAGES, NOTES & IA -->
     <section id="gm-tab-inbox" class="tab-panel hidden">
       <div class="two-col-layout">
-        <!-- Colonne gauche : Diagnostic IA + Note pédagogique -->
         <div class="stack-col">
           <div class="glass-card panel-card">
             <div class="panel-header-row">
@@ -389,7 +386,6 @@
           </div>
         </div>
 
-        <!-- Colonne droite : Sous-onglets Boîte de réception / Alertes IA / Notes -->
         <div class="glass-card panel-card">
           <div class="sub-tabs-bar" id="gm-inbox-subtabs">
             <button type="button" class="sub-tab active" data-subtab="inbox-arbitrages">
@@ -413,7 +409,6 @@
     <!-- ONGLET GM 4 : STUDIO & SESSIONS -->
     <section id="gm-tab-studio" class="tab-panel hidden">
       <div class="studio-grid">
-        <!-- Bloc 1 : Gestion des Sessions & Scénarios -->
         <div class="glass-card panel-card">
           <div class="panel-header-row">
             <div>
@@ -455,7 +450,6 @@
           <div id="studio-sessions-list" class="stack-list compact-list"></div>
         </div>
 
-        <!-- Bloc 2 : Bibliothèque de Cartes Crises -->
         <div class="glass-card panel-card">
           <div class="panel-header-row">
             <div>
@@ -503,7 +497,6 @@
           <div id="studio-cards-list" class="stack-list"></div>
         </div>
 
-        <!-- Bloc 3 : Gestion des Équipes & Accès Étudiants -->
         <div class="glass-card panel-card full-span-card">
           <div class="panel-header-row">
             <div>
@@ -517,7 +510,6 @@
           <div id="studio-teams-table" class="studio-teams-list"></div>
         </div>
 
-        <!-- Bloc 4 : Gestion des Droits & Accès Utilisateurs (pilotée depuis l'app) -->
         <div class="glass-card panel-card full-span-card">
           <div class="panel-header-row">
             <div>
@@ -582,7 +574,6 @@
        ÉCRAN 3 : INTERFACE ÉQUIPE (JOUEURS)
        ========================================================= -->
   <main id="team-view" class="app-container hidden">
-    <!-- Topbar Équipe (alignement strict sur une seule ligne) -->
     <header class="glass-card topbar">
       <div class="topbar-left">
         <button type="button" class="mobile-menu-btn" data-drawer-target="team-nav-drawer" aria-label="Ouvrir le menu" aria-expanded="false">
@@ -642,13 +633,11 @@
       </div>
     </header>
 
-    <!-- Bandeau de verrouillage (Pause / Temps écoulé en mode strict) -->
     <div id="team-lock-banner" class="lock-banner hidden">
       <span>🔒</span>
       <span id="team-lock-message">La simulation est actuellement en pause : la soumission d'arbitrages est temporairement verrouillée.</span>
     </div>
 
-    <!-- Navigation Équipe (Barre horizontale sur Desktop / Menu latéral sur Tablette & Smartphone) -->
     <nav class="nav-pills-bar" id="team-nav-drawer" aria-label="Navigation Équipe">
       <div class="drawer-header">
         <div class="drawer-brand">
@@ -681,7 +670,6 @@
 
     <!-- ONGLET ÉQUIPE 1 : TABLEAU DE BORD -->
     <section id="team-tab-dashboard" class="tab-panel active">
-      <!-- Carte Identité Équipe + Badge Statut corrigé -->
       <div class="glass-card team-hero-card">
         <div class="team-hero-left">
           <div class="team-avatar">ÉQ</div>
@@ -696,7 +684,6 @@
         </div>
       </div>
 
-      <!-- Dernier retour du Maître du Jeu -->
       <div id="team-latest-feedback-card" class="glass-card feedback-highlight-card hidden">
         <div class="feedback-highlight-left">
           <div class="feedback-icon">💬</div>
@@ -711,9 +698,7 @@
         </button>
       </div>
 
-      <!-- 3 Jauges Principales -->
       <div class="kpi-grid-3">
-        <!-- Budget -->
         <div class="glass-card gauge-card">
           <div class="gauge-top">
             <div>
@@ -732,7 +717,6 @@
           <span id="team-budget-diff-txt" class="gauge-footnote">Écart vs initial : 0 €</span>
         </div>
 
-        <!-- Carbone -->
         <div class="glass-card gauge-card">
           <div class="gauge-top">
             <div>
@@ -751,7 +735,6 @@
           <span class="gauge-footnote">Seuil de vigilance : 40 tCO₂ • Plafond : 100 tCO₂</span>
         </div>
 
-        <!-- Cannibalisation -->
         <div class="glass-card gauge-card">
           <div class="gauge-top">
             <div>
@@ -771,7 +754,6 @@
         </div>
       </div>
 
-      <!-- Feuille de route interactive de la phase -->
       <div class="glass-card panel-card">
         <div class="panel-header-row">
           <div>
@@ -792,7 +774,6 @@
     <!-- ONGLET ÉQUIPE 2 : PARADOXES & ARBITRAGES -->
     <section id="team-tab-paradoxes" class="tab-panel hidden">
       <div class="two-col-layout">
-        <!-- Colonne gauche : Paradoxes actifs -->
         <div class="glass-card panel-card">
           <div class="panel-header-row">
             <div>
@@ -804,7 +785,6 @@
           <div id="team-paradoxes-list" class="stack-list"></div>
         </div>
 
-        <!-- Colonne droite : Formulaire d'arbitrage + Historique -->
         <div class="stack-col">
           <div class="glass-card panel-card">
             <h3>📨 Soumettre un arbitrage stratégique</h3>
@@ -902,7 +882,6 @@
        MODALES GM (NOUVELLE ÉQUIPE / TRAITEMENT ARBITRAGE)
        ========================================================= -->
   <div id="modal-backdrop" class="modal-backdrop hidden">
-    <!-- Modale Nouvelle Équipe -->
     <div id="modal-new-team" class="glass-card modal-box hidden">
       <div class="modal-header">
         <h3>Ajouter une équipe à la session</h3>
@@ -931,7 +910,6 @@
       </form>
     </div>
 
-    <!-- Modale Validation & Impacts Arbitrage -->
     <div id="modal-validate-arb" class="glass-card modal-box hidden">
       <div class="modal-header">
         <h3 id="modal-arb-title">Traiter l'arbitrage</h3>
@@ -987,6 +965,7 @@
 
   <!-- Scripts Modulaires (ordre de chargement garanti) -->
   <script src="js/config.js"></script>
+  <script src="js/admin.js"></script>
   <script src="js/studio.js"></script>
   <script src="js/gm.js"></script>
   <script src="js/equipe.js"></script>
