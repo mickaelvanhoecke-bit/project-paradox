@@ -465,7 +465,7 @@ body.dark-mode .btn-danger-soft {
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  max-width: 150px;
+  max-width: clamp(160px, 18vw, 300px);
 }
 
 .bold-select {
@@ -708,7 +708,7 @@ body.dark-mode .lock-banner {
    ========================================================= */
 .kpi-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 18px;
   margin-bottom: 24px;
 }
@@ -823,7 +823,7 @@ body.dark-mode .lock-banner {
 
 .teams-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(390px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 18px;
 }
 
@@ -1485,8 +1485,8 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   .app-container {
     margin: 0 0 0 272px;
     width: calc(100% - 272px);
-    max-width: 1380px;
-    padding: 16px 26px 64px 18px;
+    max-width: none;
+    padding: 18px 28px 64px 20px;
   }
 
   .topbar {
@@ -1535,12 +1535,18 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     max-width: 100%;
   }
 
-  .kpi-grid-3,
   .two-col-layout,
   .studio-grid,
-  .roadmap-grid,
-  .teams-grid {
+  .roadmap-grid {
     grid-template-columns: 1fr;
+  }
+
+  .kpi-grid-3 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  }
+
+  .teams-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   }
 
   .mobile-menu-btn {
@@ -1752,7 +1758,9 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
     width: 100%;
   }
 
-  .kpi-grid-3 {
+  .kpi-grid-3,
+  .teams-grid {
+    grid-template-columns: 1fr;
     gap: 12px;
     margin-bottom: 16px;
   }
