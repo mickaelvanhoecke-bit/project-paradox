@@ -1,3 +1,4 @@
+/* v8.1 iPhone fix */
 /* =========================================================
    PROJECT PARADOX — APPLE LIQUID GLASS DESIGN SYSTEM (v4)
    ========================================================= */
@@ -1629,8 +1630,22 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
 
 /* --- SMARTPHONE (<= 680px) : Topbar compacte & cartes aérées --- */
 @media (max-width: 680px) {
+  html {
+    font-size: 14.5px;
+    -webkit-text-size-adjust: 100%;
+  }
+
   .app-container {
-    padding: 12px 14px 48px;
+    padding: max(14px, env(safe-area-inset-top, 14px)) 20px calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Évite le zoom automatique iOS au clic sur un champ */
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  textarea {
+    font-size: 16px;
   }
 
   .glass-card {
