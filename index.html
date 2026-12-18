@@ -4,12 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Project Paradox — Simulation Stratégique</title>
-  <link rel="icon" type="image/jpeg" href="logo.jpg" />
-  <link rel="apple-touch-icon" sizes="180x180" href="logo.jpg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="logo.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project Paradox" />
   <meta name="theme-color" content="#0b1020" />
-  <link rel="stylesheet" href="css/style.css?v=6" />
+  <link rel="stylesheet" href="css/style.css?v=7" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="light-mode">
@@ -512,6 +514,48 @@
             </button>
           </div>
           <div id="studio-teams-table" class="studio-teams-list"></div>
+        </div>
+
+        <!-- Bloc 4 : Gestion des Droits & Accès Utilisateurs (pilotée depuis l'app) -->
+        <div class="glass-card panel-card full-span-card">
+          <div class="panel-header-row">
+            <div>
+              <h3>🔐 Droits &amp; Accès Utilisateurs</h3>
+              <p class="muted-text">Attribuez les rôles (Maître du Jeu ou Équipe), affectez un étudiant à son équipe ou révoquez un accès en direct.</p>
+            </div>
+            <span id="studio-access-count" class="pill-counter">0 accès</span>
+          </div>
+
+          <form id="studio-add-access-form" class="studio-form">
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="access-email">Adresse e-mail de l'utilisateur</label>
+                <input type="email" id="access-email" placeholder="etudiant@ecole.fr" required />
+              </div>
+              <div class="form-group">
+                <label for="access-role">Rôle attribué</label>
+                <select id="access-role" class="glass-select">
+                  <option value="team" selected>🛡 Équipe (Joueur)</option>
+                  <option value="gm">🎛 Maître du Jeu (Admin)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="access-team-select">Équipe affectée</label>
+                <select id="access-team-select" class="glass-select">
+                  <option value="">— Toutes / Non applicable (GM) —</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" id="btn-save-user-access" class="btn btn-primary btn-sm">
+              + Enregistrer / Mettre à jour l'accès
+            </button>
+          </form>
+
+          <hr class="glass-divider" />
+          <div id="studio-access-list" class="stack-list">
+            <p class="muted-text">Aucun accès personnalisé configuré pour le moment. Connectez le module Studio (js/studio.js) pour synchroniser avec Supabase.</p>
+          </div>
         </div>
       </div>
     </section>
