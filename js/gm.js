@@ -211,7 +211,7 @@ PP.renderGMParadoxes = function (paradoxes, teams) {
 };
 
 PP.renderGMInbox = function (observations, teams) {
-  const visibleObs = observations.filter((o) => !String(o.content || "").startsWith("[SYS_CONFIG]"));
+  const visibleObs = PP.dedupeIAObservations(observations).filter((o) => !String(o.content || "").startsWith("[SYS_CONFIG]"));
 
   const arbitrages = visibleObs.filter((o) => String(o.content || "").startsWith("[ARBITRAGE"));
   const feedbacks = visibleObs.filter((o) => String(o.content || "").startsWith("[FEEDBACK GM"));
@@ -572,66 +572,94 @@ PP.toggleParadoxStatus = async function (paradoxId, newStatus) {
 };
 
 PP.runIADiagnostic = async function () {
+  if (PP.diagnosticInProgress) return;
   const session = PP.state.activeSession;
-  const teams = PP.state.teams || [];
   if (!session) return;
-
-  const existingContents = (PP.state.observations || []).map((o) => String(o.content || ""));
-  const newAlerts = [];
-
-  teams.forEach((t) => {
-    const budget = Number(t.budget_current || 0);
-    const carbon = Number(t.carbon_score || 0);
-    const cannib = Number(t.cannibalization_rate || 0);
-
-    if (carbon > 40) {
-      const msg = `Alerte IA [Carbone] : ${t.name} dépasse le seuil critique (${carbon.toFixed(1)} tCO₂ > 40).`;
-      if (!existingContents.includes(msg)) newAlerts.push({ team_id: t.id, content: msg });
+  PP.diagnosticInProgress = true;
+  const mode = PP.state.mode;
+  const routeVersion = PP.authRouteVersion;
+  const isCurrent = () => PP.state.mode === mode && PP.authRouteVersion === routeVersion && PP.state.activeSession?.id === session.id;
+  try {
+    let existing = PP.state.observations || [];
+    if (mode === "live") {
+      const { data, error } = await PP.state.supabase.from("observations")
+        .select("session_id,team_id,category,content").eq("session_id", session.id);
+      if (!isCurrent()) return;
+      if (error) {
+        PP.showToast("Erreur diagnostic IA : " + error.message, "error");
+        return;
+      }
+      existing = data || [];
     }
-    if (budget < 60000) {
-      const msg = `Alerte IA [Budget] : ${t.name} passe sous le seuil de sécurité (${PP.formatMoney(budget)} < 60 000 €).`;
-      if (!existingContents.includes(msg)) newAlerts.push({ team_id: t.id, content: msg });
-    }
-    if (cannib > 10) {
-      const msg = `Alerte IA [Cannibalisation] : ${t.name} atteint ${cannib.toFixed(1)} % (> 10 %).`;
-      if (!existingContents.includes(msg)) newAlerts.push({ team_id: t.id, content: msg });
-    }
-  });
+    const existingKeys = new Set(existing.map(PP.iaAlertKey).filter((key) => key !== null));
+    const newAlerts = [];
+    const enqueue = (teamId, content) => {
+      const key = PP.iaAlertKey({ session_id: session.id, team_id: teamId, category: "ia_alert", content });
+      if (existingKeys.has(key)) return;
+      existingKeys.add(key);
+      newAlerts.push({ team_id: teamId, content });
+    };
+    const teams = PP.state.teams || [];
 
-  if (newAlerts.length === 0) {
-    PP.showToast("Diagnostic IA : aucune nouvelle alerte à signaler", "info");
-    return;
-  }
+    teams.forEach((t) => {
+      const budget = Number(t.budget_current || 0);
+      const carbon = Number(t.carbon_score || 0);
+      const cannib = Number(t.cannibalization_rate || 0);
 
-  if (PP.state.mode === "live") {
-    const rows = newAlerts.map((a) => ({
-      session_id: session.id,
-      team_id: a.team_id,
-      author_id: PP.state.user ? PP.state.user.id : null,
-      category: "ia_alert",
-      content: a.content
-    }));
-    const { error } = await PP.state.supabase.from("observations").insert(rows);
-    if (error) {
-      PP.showToast("Erreur diagnostic IA : " + error.message, "error");
+      if (carbon > 40) {
+        const msg = `Alerte IA [Carbone] : ${t.name} dépasse le seuil critique (${carbon.toFixed(1)} tCO₂ > 40).`;
+        enqueue(t.id, msg);
+      }
+      if (budget < 60000) {
+        const msg = `Alerte IA [Budget] : ${t.name} passe sous le seuil de sécurité (${PP.formatMoney(budget)} < 60 000 €).`;
+        enqueue(t.id, msg);
+      }
+      if (cannib > 10) {
+        const msg = `Alerte IA [Cannibalisation] : ${t.name} atteint ${cannib.toFixed(1)} % (> 10 %).`;
+        enqueue(t.id, msg);
+      }
+    });
+
+    if (newAlerts.length === 0) {
+      PP.showToast("Diagnostic IA : aucune nouvelle alerte à signaler", "info");
       return;
     }
-    await PP.refreshAllData();
-  } else {
-    newAlerts.forEach((a, i) => {
-      PP.state.observations.unshift({
-        id: "demo-ia-" + Date.now() + "-" + i,
+
+    if (PP.state.mode === "live") {
+      const rows = newAlerts.map((a) => ({
         session_id: session.id,
         team_id: a.team_id,
+        author_id: PP.state.user ? PP.state.user.id : null,
         category: "ia_alert",
-        content: a.content,
-        created_at: new Date().toISOString()
+        content: a.content
+      }));
+      const { error } = await PP.state.supabase.from("observations").insert(rows);
+      if (!isCurrent()) return;
+      if (error) {
+        PP.showToast("Erreur diagnostic IA : " + error.message, "error");
+        return;
+      }
+      await PP.refreshAllData();
+    } else {
+      newAlerts.forEach((a, i) => {
+        PP.state.observations.unshift({
+          id: "demo-ia-" + Date.now() + "-" + i,
+          session_id: session.id,
+          team_id: a.team_id,
+          category: "ia_alert",
+          content: a.content,
+          created_at: new Date().toISOString()
+        });
       });
-    });
-    PP.renderGM();
-  }
+      PP.renderGM();
+    }
 
-  PP.showToast(`${newAlerts.length} nouvelle(s) alerte(s) IA générée(s)`, "success");
+    if (isCurrent()) PP.showToast(`${newAlerts.length} nouvelle(s) alerte(s) IA générée(s)`, "success");
+  } catch (error) {
+    if (isCurrent()) PP.showToast("Erreur diagnostic IA : " + error.message, "error");
+  } finally {
+    PP.diagnosticInProgress = false;
+  }
 };
 
 PP.dismissIaAlert = function (obsId) {
