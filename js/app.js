@@ -2,6 +2,36 @@
    POINT D'ENTRÉE UNIFIÉ : AUTH, ROUTAGE PAR RÔLE & TEMPS RÉEL (v4.1)
    ========================================================= */
 window.PP = window.PP || {};
+// A later user action (demo, login or logout) invalidates any pending auth route.
+PP.authRouteVersion = 0;
+
+PP.stopLiveSync = function () {
+  if (PP.state.pollInterval) clearInterval(PP.state.pollInterval);
+  PP.state.pollInterval = null;
+  const channel = PP.state.realtimeChannel;
+  PP.state.realtimeChannel = null;
+  if (channel && PP.state.supabase) {
+    Promise.resolve(PP.state.supabase.removeChannel(channel)).catch(console.warn);
+  }
+};
+
+PP.iaAlertKey = function (o) {
+  const content = String(o.content || "");
+  if (o.category !== "ia_alert" && !content.startsWith("Alerte IA")) return null;
+  const normalized = content.replace(/(\d+)\.0(?=\s*(?:%|tCO₂))/g, "$1");
+  return JSON.stringify([o.session_id || (PP.state.activeSession || {}).id || null, o.team_id || null, normalized]);
+};
+
+PP.dedupeIAObservations = function (observations) {
+  const seen = new Set();
+  return observations.filter((o) => {
+    const key = PP.iaAlertKey(o);
+    if (key === null) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
 
 PP.openModal = function (modalId) {
   document.getElementById("modal-backdrop").classList.remove("hidden");
@@ -53,12 +83,15 @@ PP.syncTimerToBackend = async function () {
 PP.refreshAllData = async function () {
   if (PP.state.mode !== "live") return;
   const sb = PP.state.supabase;
+  const routeVersion = PP.authRouteVersion;
+  const isCurrent = () => PP.state.mode === "live" && PP.authRouteVersion === routeVersion;
 
   // 1. Charger les sessions
   const { data: sessions } = await sb
     .from("sessions")
     .select("*")
     .order("created_at", { ascending: false });
+  if (!isCurrent()) return;
 
   if (sessions && sessions.length > 0) {
     PP.state.sessions = sessions;
@@ -92,6 +125,7 @@ PP.refreshAllData = async function () {
     sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(40),
     sb.from("user_access_rules").select("*").order("email", { ascending: true })
   ]);
+  if (!isCurrent() || PP.state.activeSession?.id !== activeSess.id) return;
 
   if (teamsRes.data) PP.state.teams = teamsRes.data;
   if (paradoxesRes.data) PP.state.paradoxes = paradoxesRes.data;
@@ -134,16 +168,17 @@ PP.startRealtimeAndPolling = function () {
   }
 };
 
-PP.routeUserToRoleView = async function (user) {
+PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVersion) {
   const sb = PP.state.supabase;
-  PP.state.user = user;
-  PP.state.mode = "live";
+  const isCurrent = () => PP.authRouteVersion === routeVersion;
+  if (!isCurrent()) return;
 
   const { data: profile, error } = await sb
     .from("profiles")
     .select("*")
     .eq("id", user.id)
     .single();
+  if (!isCurrent()) return;
 
   if (error) {
     throw new Error(error.message);
@@ -160,6 +195,7 @@ PP.routeUserToRoleView = async function (user) {
       .select("*")
       .eq("email", email)
       .maybeSingle();
+    if (!isCurrent()) return;
 
     if (rule) {
       if (rule.active === false) {
@@ -171,8 +207,12 @@ PP.routeUserToRoleView = async function (user) {
     }
   }
 
+  if (!isCurrent()) return;
+  PP.state.user = user;
+  PP.state.mode = "live";
   PP.state.profile = { ...profile, role: effectiveRole, team_id: effectiveTeamId };
   await PP.refreshAllData();
+  if (!isCurrent()) return;
   PP.startRealtimeAndPolling();
 
   document.getElementById("login-screen").classList.add("hidden");
@@ -201,6 +241,9 @@ PP.routeUserToRoleView = async function (user) {
 };
 
 PP.enterDemoMode = function (role) {
+  ++PP.authRouteVersion;
+  PP.stopLiveSync();
+  PP.state.user = null;
   PP.state.mode = role === "gm" ? "demo-gm" : "demo-team";
   PP.state.profile = { role, display_name: role === "gm" ? "Maître du Jeu (Démo)" : "Équipe Alpha (Démo)" };
   PP.state.accessRules = [
@@ -259,10 +302,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.querySelectorAll(".btn-logout").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (PP.state.pollInterval) clearInterval(PP.state.pollInterval);
-      if (PP.state.mode === "live" && sb) {
+      const routeVersion = ++PP.authRouteVersion;
+      const wasLive = PP.state.mode === "live";
+      PP.state.mode = "login";
+      PP.stopLiveSync();
+      if (wasLive && sb) {
         await sb.auth.signOut();
       }
+      if (PP.authRouteVersion !== routeVersion) return;
       PP.state.user = null;
       PP.state.profile = null;
       document.getElementById("gm-view").classList.add("hidden");
@@ -280,6 +327,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     loginErr.classList.add("hidden");
     loginBtn.disabled = true;
+    const routeVersion = ++PP.authRouteVersion;
 
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;
@@ -287,8 +335,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      await PP.routeUserToRoleView(data.user);
+      await PP.routeUserToRoleView(data.user, routeVersion);
     } catch (err) {
+      if (PP.authRouteVersion !== routeVersion) return;
       loginErr.textContent = err.message || "Identifiants incorrects.";
       loginErr.classList.remove("hidden");
     } finally {
@@ -297,10 +346,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   if (sb) {
+    const routeVersion = PP.authRouteVersion;
     const { data } = await sb.auth.getSession();
-    if (data && data.session && data.session.user) {
+    if (PP.authRouteVersion === routeVersion && data && data.session && data.session.user) {
       try {
-        await PP.routeUserToRoleView(data.session.user);
+        await PP.routeUserToRoleView(data.session.user, routeVersion);
       } catch (e) {}
     }
   }
