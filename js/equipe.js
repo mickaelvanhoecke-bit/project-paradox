@@ -184,7 +184,7 @@ PP.renderTeam = function () {
     (o) => !String(o.content || "").startsWith("[SYS_CONFIG]") && (o.team_id === team.id || o.team_id === null)
   );
   PP.renderTeamArbitragesAndFeedback(teamObs, team.id);
-  PP.renderTeamFeed(teamObs);
+  PP.renderTeamFeed(PP.dedupeIAObservations(teamObs));
 };
 
 PP.renderTeamRoadmap = function (phase, teamId) {
