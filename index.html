@@ -3,7 +3,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Project Paradox — Simulation Stratégique</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="logo.png" />
@@ -13,6 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Project Paradox" />
   <meta name="theme-color" content="#0b1020" />
   <link rel="stylesheet" href="css/style.css?v=10" />
+  <link rel="stylesheet" href="css/liquid-glass.css?v=20261224-41" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="light-mode">
@@ -111,6 +112,7 @@
         <button type="button" id="btn-demo-team" class="btn btn-glass btn-sm">
           Démo Équipe
         </button>
+        <button type="button" id="btn-demo-candide" class="btn btn-glass btn-sm">Démo Candide</button>
       </div>
     </div>
   </section>
@@ -176,7 +178,8 @@
           <button type="button" id="gm-timer-minus" class="icon-chip" title="-5 minutes">-5m</button>
           <button type="button" id="gm-timer-plus" class="icon-chip" title="+5 minutes">+5m</button>
           <button type="button" id="gm-timer-reset" class="icon-chip" title="Réinitialiser à 15:00">↺</button>
-          <button
+        </div>
+        <button
             type="button"
             id="gm-strict-lock-btn"
             class="icon-chip lock-chip"
@@ -184,21 +187,20 @@
           >
             🔓 Libre à 00:00
           </button>
-        </div>
       </div>
 
       <div class="topbar-right">
         <button type="button" id="btn-export-pdf" class="btn btn-glass btn-sm">
-          📄 Débriefing PDF
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing PDF</span>
         </button>
         <button type="button" id="btn-switch-to-team" class="btn btn-primary btn-sm">
-          👁 Aperçu Équipe
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span class="glass-label">Aperçu équipe</span>
         </button>
         <button type="button" class="btn-theme-toggle icon-circle" title="Changer de thème">
           🌙
         </button>
         <button type="button" class="btn-logout btn btn-danger-soft btn-sm">
-          ↪ Déconnexion
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-4-4 4 4-4 4"/></svg><span class="glass-label">Déconnexion</span>
         </button>
       </div>
     </header>
@@ -217,62 +219,64 @@
       </div>
       <div class="glass-pill-nav" id="gm-nav-tabs">
         <button type="button" class="nav-tab active" data-tab="gm-tab-teams">
-          ⊞ Pilotage &amp; Équipes
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="glass-label">Pilotage &amp; équipes</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-paradoxes">
-          ⚡ Paradoxes &amp; Crises
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7z"/></svg><span class="glass-label">Paradoxes &amp; crises</span>
           <span id="gm-open-paradox-count" class="nav-badge hidden">0</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-inbox">
-          📥 Arbitrages, Notes &amp; IA
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13 7 5h10l3 8v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z"/><path d="M4 13h5l2 3h2l2-3h5"/></svg><span class="glass-label">Arbitrages, notes &amp; IA</span>
           <span id="gm-pending-arb-count" class="nav-badge hidden">0</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-studio">
-          🎛 Studio des crises
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--glass-content)"/><circle cx="15" cy="12" r="2" fill="var(--glass-content)"/><circle cx="10" cy="18" r="2" fill="var(--glass-content)"/></svg><span class="glass-label">Studio des crises</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-audit">
-          🛡 Audit Immuable
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v5c0 4.7 2.8 7.8 8 10 5.2-2.2 8-5.3 8-10V6z"/><path d="m8 12 3 3 5-6"/></svg><span class="glass-label">Audit immuable</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-admin">
-          👥 Administration &amp; Promotions
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.2"/><path d="M3 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1H3ZM17 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1"/></svg><span class="glass-label">Administration &amp; promotions</span>
         </button>
+        <button type="button" class="nav-tab" data-tab="gm-tab-messages"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 10h10M7 14h7"/></svg><span class="glass-label">Messages</span></button>
       </div>
       <div class="drawer-footer">
         <button type="button" class="btn btn-glass btn-sm btn-full drawer-proxy-btn" data-proxy-click="#btn-export-pdf">
-          📄 Débriefing PDF
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing PDF</span>
         </button>
         <button type="button" class="btn btn-primary btn-sm btn-full drawer-proxy-btn" data-proxy-click="#btn-switch-to-team">
-          👁 Aperçu Équipe
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span class="glass-label">Aperçu équipe</span>
         </button>
         <button type="button" class="btn btn-danger-soft btn-sm btn-full drawer-proxy-btn" data-proxy-click="#gm-view .btn-logout">
-          ↪ Déconnexion
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-4-4 4 4-4 4"/></svg><span class="glass-label">Déconnexion</span>
         </button>
       </div>
     </nav>
 
     <!-- ONGLET GM 1 : PILOTAGE & ÉQUIPES -->
     <section id="gm-tab-teams" class="tab-panel active">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Pilotage &amp; équipes</h1><p>Suivez les indicateurs et ajustez les jauges en direct.</p></header>
       <div class="kpi-grid-3">
         <div class="glass-card kpi-card">
           <div class="kpi-content">
             <span class="kpi-label">BUDGET MOYEN</span>
             <span id="gm-kpi-budget" class="kpi-value">0 €</span>
           </div>
-          <div class="kpi-icon blue">💳</div>
+          <div class="kpi-icon blue"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></div>
         </div>
         <div class="glass-card kpi-card">
           <div class="kpi-content">
             <span class="kpi-label">EMPREINTE CARBONE MOY.</span>
             <span id="gm-kpi-carbon" class="kpi-value">0.0 <small>tCO₂</small></span>
           </div>
-          <div class="kpi-icon green">🌿</div>
+          <div class="kpi-icon green"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4C8 3 3 9 5 16s14 3 15-12ZM5 20 15 10"/></svg></div>
         </div>
         <div class="glass-card kpi-card">
           <div class="kpi-content">
             <span class="kpi-label">PARADOXES ACTIFS</span>
             <span id="gm-kpi-paradoxes" class="kpi-value">0</span>
           </div>
-          <div class="kpi-icon amber">🔥</div>
+          <div class="kpi-icon amber"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 5 6 7 6 12a6 6 0 1 1-12 0c0-3 2-5 3-7 0 3 2 4 3 4 1-3 1-6 0-9z"/></svg></div>
         </div>
       </div>
 
@@ -291,6 +295,7 @@
 
     <!-- ONGLET GM 2 : PARADOXES & CRISES -->
     <section id="gm-tab-paradoxes" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Paradoxes &amp; crises</h1><p>Préparez les décisions, choisissez une crise et accompagnez les équipes.</p></header>
       <div class="two-col-layout">
         <div class="glass-card panel-card">
           <div class="panel-header">
@@ -349,6 +354,7 @@
 
     <!-- ONGLET GM 3 : BOÎTE DE RÉCEPTION ARBITRAGES, NOTES & IA -->
     <section id="gm-tab-inbox" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Arbitrages, notes &amp; IA</h1><p>Les décisions et alertes de la simulation, réunies au même endroit.</p></header>
       <div class="two-col-layout">
         <div class="stack-col">
           <div class="glass-card panel-card">
@@ -411,6 +417,7 @@
 
     <!-- ONGLET GM 4 : STUDIO & SESSIONS -->
     <section id="gm-tab-studio" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Studio des crises</h1><p>Construisez et préparez les événements de la simulation.</p></header>
       <div class="studio-grid">
         <div class="glass-card panel-card">
           <div class="panel-header-row">
@@ -464,6 +471,7 @@
 
     <!-- ONGLET GM 5 : AUDIT IMMUABLE -->
     <section id="gm-tab-audit" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Journal d’audit</h1><p>Consultez la traçabilité des actions et des modifications.</p></header>
       <div class="glass-card panel-card">
         <div class="panel-header-row">
           <div>
@@ -480,11 +488,43 @@
 
     <!-- ONGLET GM 6 : ADMINISTRATION DES COMPTES -->
     <section id="gm-tab-admin" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Administration &amp; promotions</h1><p>Gérez votre compte, les utilisateurs Candide, les promotions et les comptes d’équipe.</p></header>
       <div class="studio-grid">
+        <div class="glass-card panel-card" id="gm-own-account">
+          <div class="panel-header"><h3>Mon compte Maître du Jeu</h3><p class="muted-text">Compte administrateur principal, accès complet à toutes les promotions.</p></div>
+          <div class="item-card own-account-summary"><span class="status-pill live">● Pleins pouvoirs</span><strong id="gm-own-email">Compte GM</strong><p id="gm-own-name" class="muted-text"></p></div>
+          <form id="gm-own-name-form" class="user-account-form">
+            <div class="form-group"><label for="gm-own-name-input">Nom affiché</label><input id="gm-own-name-input" type="text" maxlength="100" required autocomplete="off"></div>
+            <button type="submit" class="btn btn-glass btn-full">Enregistrer mon nom</button>
+          </form>
+          <details class="user-password-details" id="gm-password-details"><summary>Changer mon mot de passe</summary>
+            <form id="gm-own-password-form" class="user-account-form" autocomplete="off">
+              <p class="muted-text">Pour protéger votre compte, saisissez votre mot de passe actuel et choisissez un nouveau mot de passe d’au moins 12 caractères.</p>
+              <div class="form-group"><label for="gm-current-password">Mot de passe actuel</label><input id="gm-current-password" type="password" autocomplete="current-password" required></div>
+              <div class="form-group"><label for="gm-new-password">Nouveau mot de passe</label><input id="gm-new-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></div>
+              <div class="form-group"><label for="gm-confirm-password">Confirmer le nouveau mot de passe</label><input id="gm-confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></div>
+              <button type="submit" class="btn btn-primary btn-full">Modifier mon mot de passe</button>
+            </form>
+          </details>
+          <p id="gm-account-result" class="muted-text" role="status" aria-live="polite"></p>
+        </div>
+        <div class="glass-card panel-card" id="candide-management">
+          <div class="panel-header"><h3>Utilisateurs Candide</h3><p class="muted-text">Comptes nominatifs autorisés à consulter toutes les promotions et échanger avec les équipes, sans pouvoir modifier le jeu ni administrer les utilisateurs.</p></div>
+          <form id="candide-create-form" class="user-account-form">
+            <div class="form-group"><label for="candide-name">Nom de l’utilisateur</label><input id="candide-name" type="text" maxlength="100" required placeholder="Prénom Nom" autocomplete="off"></div>
+            <div class="form-group"><label for="candide-email">Adresse e-mail de connexion</label><input id="candide-email" type="email" maxlength="254" required placeholder="prenom.nom@ecole.fr" autocomplete="off"></div>
+            <button id="btn-create-candide" type="submit" class="btn btn-primary btn-full">+ Créer un compte Candide</button>
+          </form>
+          <div class="panel-header-row candide-list-title"><h4>Utilisateurs enregistrés</h4><button id="btn-refresh-candides" type="button" class="btn btn-glass btn-sm">Actualiser</button></div>
+          <p id="candide-status" class="muted-text" role="status" aria-live="polite"></p>
+          <div id="candide-users-list" class="stack-list"></div>
+          <div id="candide-credentials" class="item-card hidden" aria-live="polite"><h4>Identifiants à remettre une seule fois</h4><p class="muted-text">Aucun mot de passe n’est conservé dans cette interface.</p><div id="candide-credentials-list"></div><button id="btn-clear-candide-credentials" class="btn btn-glass btn-sm" type="button">Effacer l’affichage</button></div>
+        </div>
+
         <div class="glass-card panel-card">
           <div class="panel-header-row">
             <div>
-              <h3>🎯 Sessions &amp; Promotions</h3>
+              <h3 class="icon-title"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Sessions &amp; promotions</span></h3>
               <p class="muted-text">Créez une promotion et ses équipes en une seule opération. Les comptes sont ensuite générés ci-dessous.</p>
             </div>
           </div>
@@ -504,10 +544,10 @@
                 <label for="studio-auto-teams">Équipes à générer</label>
                 <select id="studio-auto-teams" class="glass-select">
                   <option value="1">1 équipe</option>
-                  <option value="2">2 équipes (Alpha, Bêta)</option>
-                  <option value="3">3 équipes (Alpha, Bêta, Gamma)</option>
-                  <option value="4" selected>4 équipes (Alpha à Delta)</option>
-                  <option value="6">6 équipes (Alpha à Zêta)</option>
+                  <option value="2">2 équipes</option>
+                  <option value="3">3 équipes</option>
+                  <option value="4" selected>4 équipes</option>
+                  <option value="6">6 équipes</option>
                   <option value="8">8 équipes</option>
                   <option value="10">10 équipes</option>
                   <option value="12">12 équipes</option>
@@ -526,7 +566,7 @@
         </div>
 
         <div class="glass-card panel-card">
-          <h3>🔐 Comptes partagés des équipes</h3>
+          <h3 class="icon-title"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Comptes partagés des équipes</span></h3>
           <p class="muted-text">Un compte par équipe, dans la promotion sélectionnée. Les identifiants sont affichés une seule fois après création ou réinitialisation. Remettez-les directement à l’équipe concernée.</p>
           <div class="item-actions-row">
             <button type="button" id="btn-studio-add-team" class="btn btn-glass btn-sm">+ Ajouter une équipe</button>
@@ -542,7 +582,22 @@
         </div>
       </div>
     </section>
-  </main>
+  
+    <section id="gm-tab-messages" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Messages</h1><p>Échangez au sein d’un fil par équipe, sans modifier les décisions du jeu.</p></header>
+      <div class="glass-card panel-card message-panel">
+        <h3 id="gm-message-title">Discussion d’équipe</h3>
+        <p class="muted-text">Chaque fil est visible par l’équipe concernée, les Candides actifs et le Maître du Jeu. Les messages ne sont pas des arbitrages.</p>
+        <div class="form-group"><label for="gm-message-team-select">Équipe destinataire</label><select id="gm-message-team-select" class="glass-select"></select></div>
+        <p id="gm-message-status" class="muted-text message-status" role="status" aria-live="polite"></p>
+        <div id="gm-message-list" class="message-list" role="log" aria-live="polite" aria-label="Messages de l’équipe"></div>
+        <form id="gm-message-form" class="message-form">
+          <div class="form-group"><label for="gm-message-input">Votre message</label><textarea id="gm-message-input" rows="3" maxlength="2000" placeholder="Écrivez un message…" required></textarea></div>
+          <button type="submit" class="btn btn-primary btn-full" id="gm-message-send">Envoyer</button>
+        </form>
+      </div>
+    </section>
+    </main>
 
   <!-- =========================================================
        ÉCRAN 3 : INTERFACE ÉQUIPE (JOUEURS)
@@ -577,6 +632,7 @@
       </div>
 
       <div class="topbar-center">
+        <div id="candide-session-wrapper" class="team-badge-selector hidden"><span>Promotion</span><select id="candide-session-select" class="inline-select bold-select" aria-label="Promotion observée"></select></div>
         <div id="team-selector-wrapper" class="team-badge-selector">
           <span>🛡</span>
           <select id="team-switcher-select" class="inline-select bold-select" title="Équipe active"></select>
@@ -602,11 +658,13 @@
           🌙
         </button>
         <button type="button" class="btn-logout btn btn-danger-soft btn-sm">
-          ↪ Déconnexion
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-4-4 4 4-4 4"/></svg><span class="glass-label">Déconnexion</span>
         </button>
       </div>
     </header>
 
+    <div id="candide-readonly-banner" class="candide-readonly-banner hidden"><strong>Mode Candide · Jeu en lecture seule</strong><span>Choisissez une promotion et une équipe. Vous pouvez échanger dans Messages, sans modifier le jeu.</span></div>
+    <div id="team-empty-banner" class="candide-readonly-banner hidden">Aucune équipe disponible dans cette promotion.</div>
     <div id="team-lock-banner" class="lock-banner hidden">
       <span>🔒</span>
       <span id="team-lock-message">La simulation est actuellement en pause : la soumission d'arbitrages est temporairement verrouillée.</span>
@@ -618,26 +676,27 @@
           <div class="brand-icon team-accent"></div>
           <div>
             <span class="drawer-title">Project Paradox</span>
-            <span class="drawer-subtitle">Espace Équipe</span>
+            <span id="team-drawer-subtitle" class="drawer-subtitle">Espace Équipe</span>
           </div>
         </div>
         <button type="button" class="drawer-close-btn" aria-label="Fermer le menu">✕</button>
       </div>
       <div class="glass-pill-nav" id="team-nav-tabs">
         <button type="button" class="nav-tab active" data-tab="team-tab-dashboard">
-          🧭 Tableau de bord
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2 5.6-5.6 2 2-5.6z"/></svg><span class="glass-label">Tableau de bord</span>
         </button>
         <button type="button" class="nav-tab" data-tab="team-tab-paradoxes">
-          ⚡ Paradoxes &amp; Arbitrages
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7z"/></svg><span class="glass-label">Paradoxes &amp; arbitrages</span>
           <span id="team-open-paradox-badge" class="nav-badge amber hidden">0</span>
         </button>
         <button type="button" class="nav-tab" data-tab="team-tab-feed">
-          📈 Fil d'activité &amp; Briefing
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16M7 15l4-4 3 2 5-6"/></svg><span class="glass-label">Fil d’activité &amp; briefing</span>
         </button>
+        <button type="button" class="nav-tab" data-tab="team-tab-messages"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 10h10M7 14h7"/></svg><span class="glass-label">Messages</span></button>
       </div>
       <div class="drawer-footer">
         <button type="button" class="btn btn-danger-soft btn-sm btn-full drawer-proxy-btn" data-proxy-click="#team-view .btn-logout">
-          ↪ Déconnexion
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-4-4 4 4-4 4"/></svg><span class="glass-label">Déconnexion</span>
         </button>
       </div>
     </nav>
@@ -679,7 +738,7 @@
               <span class="kpi-label">BUDGET ACTUEL</span>
               <div id="team-budget-val" class="gauge-big-val">100 000 €</div>
             </div>
-            <div class="kpi-icon blue">💳</div>
+            <div class="kpi-icon blue"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></div>
           </div>
           <div class="gauge-meta-row">
             <span id="team-budget-init-txt">Initial : 100 000 €</span>
@@ -697,7 +756,7 @@
               <span class="kpi-label">EMPREINTE CARBONE</span>
               <div class="gauge-big-val"><span id="team-carbon-val">0.0</span> <small>/ 100 tCO₂</small></div>
             </div>
-            <div class="kpi-icon green">🌿</div>
+            <div class="kpi-icon green"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4C8 3 3 9 5 16s14 3 15-12ZM5 20 15 10"/></svg></div>
           </div>
           <div class="gauge-meta-row">
             <span>Statut RSE</span>
@@ -715,7 +774,7 @@
               <span class="kpi-label">TAUX DE CANNIBALISATION</span>
               <div class="gauge-big-val"><span id="team-cannib-val">0.0</span> <small>%</small></div>
             </div>
-            <div class="kpi-icon purple">🔀</div>
+            <div class="kpi-icon purple"><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c6 0 6 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 3-1 4-3M14 9c1-2 3-3 4-3h3m-4-4 4 4-4 4"/></svg></div>
           </div>
           <div class="gauge-meta-row">
             <span>Risque marché</span>
@@ -747,12 +806,13 @@
 
     <!-- ONGLET ÉQUIPE 2 : PARADOXES & ARBITRAGES -->
     <section id="team-tab-paradoxes" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">ESPACE ÉQUIPE</p><h1>Paradoxes &amp; arbitrages</h1><p>Analysez vos crises et transmettez vos décisions.</p></header>
       <div class="two-col-layout">
         <div class="glass-card panel-card">
           <div class="panel-header-row">
             <div>
-              <h3>⚡ Paradoxes &amp; Crises</h3>
-              <p class="muted-text">Cliquez sur une crise ouverte pour la sélectionner dans le formulaire.</p>
+              <h3><svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7z"/></svg><span class="glass-label">Paradoxes &amp; crises</span></h3>
+              <p id="team-crises-instructions" class="muted-text">Cliquez sur une crise ouverte pour la sélectionner dans le formulaire.</p>
             </div>
             <span id="team-active-crises-pill" class="pill-counter amber">0 actif(s)</span>
           </div>
@@ -760,7 +820,7 @@
         </div>
 
         <div class="stack-col">
-          <div class="glass-card panel-card">
+          <div class="glass-card panel-card" id="team-submission-card">
             <h3>📨 Soumettre un arbitrage stratégique</h3>
             <p class="muted-text">Votre décision remonte instantanément dans la Console Maître du Jeu.</p>
 
@@ -822,6 +882,7 @@
 
     <!-- ONGLET ÉQUIPE 3 : FIL D'ACTIVITÉ & BRIEFING -->
     <section id="team-tab-feed" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">ESPACE ÉQUIPE</p><h1>Fil d’activité &amp; briefing</h1><p>Retrouvez les annonces, les observations et votre progression.</p></header>
       <div class="two-col-layout">
         <div class="glass-card panel-card">
           <div class="panel-header-row">
@@ -850,7 +911,22 @@
         </div>
       </div>
     </section>
-  </main>
+  
+    <section id="team-tab-messages" class="tab-panel hidden">
+      <header class="page-intro"><p class="page-eyebrow">ESPACE ÉQUIPE</p><h1>Messages</h1><p>Échangez au sein d’un fil par équipe, sans modifier les décisions du jeu.</p></header>
+      <div class="glass-card panel-card message-panel">
+        <h3 id="team-message-title">Discussion d’équipe</h3>
+        <p class="muted-text">Chaque fil est visible par l’équipe concernée, les Candides actifs et le Maître du Jeu. Les messages ne sont pas des arbitrages.</p>
+        
+        <p id="team-message-status" class="muted-text message-status" role="status" aria-live="polite"></p>
+        <div id="team-message-list" class="message-list" role="log" aria-live="polite" aria-label="Messages de l’équipe"></div>
+        <form id="team-message-form" class="message-form">
+          <div class="form-group"><label for="team-message-input">Votre message</label><textarea id="team-message-input" rows="3" maxlength="2000" placeholder="Écrivez un message…" required></textarea></div>
+          <button type="submit" class="btn btn-primary btn-full" id="team-message-send">Envoyer</button>
+        </form>
+      </div>
+    </section>
+    </main>
 
   <!-- =========================================================
        MODALES GM (NOUVELLE ÉQUIPE / TRAITEMENT ARBITRAGE)
@@ -940,6 +1016,8 @@
   <!-- Scripts Modulaires (ordre de chargement garanti) -->
   <script src="js/config.js"></script>
   <script src="js/admin.js"></script>
+  <script src="js/users.js"></script>
+  <script src="js/messages.js"></script>
   <script src="js/studio.js"></script>
   <script src="js/gm.js"></script>
   <script src="js/equipe.js"></script>
