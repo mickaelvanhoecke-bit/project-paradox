@@ -4,6 +4,7 @@
 window.PP = window.PP || {};
 
 PP.renderGM = function () {
+  if(PP.state.mode==="live" && PP.state.profile?.role!=="gm")return;
   const session = PP.state.activeSession;
   const teams = PP.state.teams || [];
   const paradoxes = PP.state.paradoxes || [];
@@ -75,6 +76,7 @@ PP.renderGM = function () {
 
   // 9. Audit
   PP.renderGMAudit();
+  PP.adminRender?.();
 };
 
 PP.renderGMTeams = function (teams) {
@@ -170,7 +172,7 @@ PP.populateGMTeamSelects = function (teams) {
 
   if (noteTarget) {
     const prev = noteTarget.value || "";
-    noteTarget.innerHTML = `<option value="">Note générale (Session)</option>` +
+    noteTarget.innerHTML = `<option value="">Note générale (privée GM)</option>` +
       teams.map((t) => `<option value="${t.id}">${PP.escapeHtml(t.name)}</option>`).join("");
     noteTarget.value = prev;
   }
@@ -217,14 +219,14 @@ PP.renderGMInbox = function (observations, teams) {
   const feedbacks = visibleObs.filter((o) => String(o.content || "").startsWith("[FEEDBACK GM"));
   const iaAlerts = visibleObs.filter(
     (o) =>
-      (o.category === "ia_alert" || String(o.content || "").startsWith("Alerte IA")) &&
+      ((o.category === "ia_alert" || o.category === "ai_alert") || String(o.content || "").startsWith("Alerte IA")) &&
       !PP.state.dismissedIaIds.includes(o.id)
   );
   const gmNotes = visibleObs.filter(
     (o) =>
       !String(o.content || "").startsWith("[ARBITRAGE") &&
       !String(o.content || "").startsWith("[FEEDBACK GM") &&
-      o.category !== "ia_alert" &&
+      o.category !== "ia_alert" && o.category !== "ai_alert" &&
       !String(o.content || "").startsWith("Alerte IA")
   );
 
@@ -417,7 +419,7 @@ PP.formatAuditEntry = function (log) {
     }
     const isArb = content.startsWith("[ARBITRAGE");
     const isFb = content.startsWith("[FEEDBACK GM");
-    const isIa = data.category === "ia_alert" || content.startsWith("Alerte IA");
+    const isIa = (data.category === "ia_alert" || data.category === "ai_alert") || content.startsWith("Alerte IA");
     return {
       badge: isArb ? "📨 Arbitrage" : isFb ? "📤 Feedback GM" : isIa ? "✨ Alerte IA" : "✎ Note",
       badgeClass: isArb ? "amber" : "",
@@ -594,7 +596,7 @@ PP.runIADiagnostic = async function () {
     const existingKeys = new Set(existing.map(PP.iaAlertKey).filter((key) => key !== null));
     const newAlerts = [];
     const enqueue = (teamId, content) => {
-      const key = PP.iaAlertKey({ session_id: session.id, team_id: teamId, category: "ia_alert", content });
+      const key = PP.iaAlertKey({ session_id: session.id, team_id: teamId, category: "ai_alert", content });
       if (existingKeys.has(key)) return;
       existingKeys.add(key);
       newAlerts.push({ team_id: teamId, content });
@@ -630,7 +632,7 @@ PP.runIADiagnostic = async function () {
         session_id: session.id,
         team_id: a.team_id,
         author_id: PP.state.user ? PP.state.user.id : null,
-        category: "ia_alert",
+        category: "ai_alert",
         content: a.content
       }));
       const { error } = await PP.state.supabase.from("observations").insert(rows);
@@ -646,7 +648,7 @@ PP.runIADiagnostic = async function () {
           id: "demo-ia-" + Date.now() + "-" + i,
           session_id: session.id,
           team_id: a.team_id,
-          category: "ia_alert",
+          category: "ai_alert",
           content: a.content,
           created_at: new Date().toISOString()
         });
@@ -838,7 +840,7 @@ PP.bindGMEvents = function () {
       await PP.state.supabase.from("observations").insert({
         session_id: PP.state.activeSession.id,
         author_id: PP.state.user ? PP.state.user.id : null,
-        category: "gm_note",
+        category: "note",
         content: `[SYS_CONFIG] {"strict_lock": ${PP.state.strictLock}}`
       });
     }
@@ -853,6 +855,7 @@ PP.bindGMEvents = function () {
   document.getElementById("btn-export-pdf").addEventListener("click", PP.exportDebriefingPDF);
 
   document.getElementById("btn-switch-to-team").addEventListener("click", () => {
+    PP.adminClearCredentials?.();
     document.getElementById("gm-view").classList.add("hidden");
     document.getElementById("team-view").classList.remove("hidden");
     document.getElementById("btn-back-to-gm").classList.remove("hidden");
@@ -900,6 +903,7 @@ PP.bindGMEvents = function () {
     }
     e.target.reset();
     PP.closeAllModals();
+    if(!document.getElementById("gm-tab-admin")?.classList.contains("hidden")) await PP.adminLoad?.();
     PP.showToast(`${name} ajoutée à la session`, "success");
   });
 
@@ -927,7 +931,7 @@ PP.bindGMEvents = function () {
         session_id: PP.state.activeSession.id,
         team_id: teamId,
         author_id: PP.state.user ? PP.state.user.id : null,
-        category: "gm_note",
+        category: "note",
         content
       });
       if (error) {
@@ -940,7 +944,7 @@ PP.bindGMEvents = function () {
         id: "demo-note-" + Date.now(),
         session_id: PP.state.activeSession.id,
         team_id: teamId,
-        category: "gm_note",
+        category: "note",
         content,
         created_at: new Date().toISOString()
       });
@@ -1006,7 +1010,7 @@ PP.bindGMEvents = function () {
         session_id: PP.state.activeSession.id,
         team_id: teamId || null,
         author_id: PP.state.user ? PP.state.user.id : null,
-        category: "gm_note",
+        category: "note",
         content: fullFeedback
       });
       await PP.refreshAllData();
@@ -1015,7 +1019,7 @@ PP.bindGMEvents = function () {
         id: "demo-fb-" + Date.now(),
         session_id: PP.state.activeSession.id,
         team_id: teamId || null,
-        category: "gm_note",
+        category: "note",
         content: fullFeedback,
         created_at: new Date().toISOString()
       });

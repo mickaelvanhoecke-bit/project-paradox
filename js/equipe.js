@@ -44,13 +44,13 @@ PP.ROADMAPS = {
 
 PP.isTeamSubmissionLocked = function () {
   const session = PP.state.activeSession;
-  if (!session) return false;
-  if (session.status === "paused" || session.status === "finished") {
+  if (!session) return { locked:true,reason:"Aucune session accessible." };
+  if (session.status !== "running") {
     return {
       locked: true,
       reason: session.status === "paused"
         ? "La simulation est actuellement en pause : la soumission d'arbitrages est temporairement verrouillée."
-        : "La simulation est terminée : les arbitrages sont désormais clôturés."
+        : session.status === "finished" ? "La simulation est terminée : les arbitrages sont désormais clôturés." : "La promotion n’a pas encore commencé."
     };
   }
   if (PP.state.strictLock && PP.state.timerSeconds <= 0) {
@@ -64,7 +64,10 @@ PP.isTeamSubmissionLocked = function () {
 
 PP.renderTeam = function () {
   const session = PP.state.activeSession;
-  const teams = PP.state.teams || [];
+  const own=PP.state.mode==="live" && PP.state.profile?.role==="team";
+  const teams=(PP.state.teams||[]).filter(t=>!own||t.id===PP.state.profile.team_id);
+  if(own)PP.state.selectedTeamId=PP.state.profile.team_id;
+  if(own&&!teams.length){PP.restrictCurrentAccess();return;}
 
   if (!PP.state.selectedTeamId && teams.length > 0) {
     PP.state.selectedTeamId = teams[0].id;
@@ -92,6 +95,7 @@ PP.renderTeam = function () {
   const statusPill = document.getElementById("team-session-status-pill");
   if (statusPill && session) {
     const map = {
+      draft: { cls: "paused", txt: "● En attente" },
       pending: { cls: "paused", txt: "● En attente" },
       running: { cls: "running", txt: "● En cours" },
       paused: { cls: "paused", txt: "● En pause" },
@@ -181,7 +185,7 @@ PP.renderTeam = function () {
 
   // Observations / Arbitrages / Feedbacks GM pour cette équipe
   const teamObs = (PP.state.observations || []).filter(
-    (o) => !String(o.content || "").startsWith("[SYS_CONFIG]") && (o.team_id === team.id || o.team_id === null)
+    (o) => !String(o.content || "").startsWith("[SYS_CONFIG]") && (o.team_id === team.id || (o.team_id === null && String(o.content || "").startsWith("[ANNONCE]")))
   );
   PP.renderTeamArbitragesAndFeedback(teamObs, team.id);
   PP.renderTeamFeed(PP.dedupeIAObservations(teamObs));
@@ -393,6 +397,7 @@ PP.bindTeamEvents = function () {
 
   // Retour Console GM (si en mode aperçu)
   document.getElementById("btn-back-to-gm").addEventListener("click", () => {
+    if(PP.state.mode!=="demo-gm" && !(PP.state.mode==="live" && PP.state.profile?.role==="gm"))return;
     document.getElementById("team-view").classList.add("hidden");
     document.getElementById("gm-view").classList.remove("hidden");
     PP.renderGM();
@@ -448,7 +453,7 @@ PP.bindTeamEvents = function () {
         session_id: session.id,
         team_id: team.id,
         author_id: PP.state.user ? PP.state.user.id : null,
-        category: "gm_note",
+        category: "note",
         content: formattedContent
       });
       if (error) {
@@ -461,7 +466,7 @@ PP.bindTeamEvents = function () {
         id: "demo-arb-" + Date.now(),
         session_id: session.id,
         team_id: team.id,
-        category: "gm_note",
+        category: "note",
         content: formattedContent,
         created_at: new Date().toISOString()
       });

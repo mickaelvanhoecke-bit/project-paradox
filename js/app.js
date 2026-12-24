@@ -6,8 +6,14 @@ window.PP = window.PP || {};
 PP.authRouteVersion = 0;
 
 PP.stopLiveSync = function () {
-  if (PP.state.pollInterval) clearInterval(PP.state.pollInterval);
+  if (PP.state.pollInterval) clearTimeout(PP.state.pollInterval);
   PP.state.pollInterval = null;
+  clearTimeout(PP.realtimeRefreshTimer);
+  PP.realtimeRefreshTimer = null;
+  PP.realtimeHealthy = false;
+  PP.realtimeLastEvent = 0;
+  PP.refreshFlight = null;
+  PP.syncGeneration = (PP.syncGeneration || 0) + 1;
   const channel = PP.state.realtimeChannel;
   PP.state.realtimeChannel = null;
   if (channel && PP.state.supabase) {
@@ -17,7 +23,7 @@ PP.stopLiveSync = function () {
 
 PP.iaAlertKey = function (o) {
   const content = String(o.content || "");
-  if (o.category !== "ia_alert" && !content.startsWith("Alerte IA")) return null;
+  if (o.category !== "ia_alert" && o.category !== "ai_alert" && !content.startsWith("Alerte IA")) return null;
   const normalized = content.replace(/(\d+)\.0(?=\s*(?:%|tCO₂))/g, "$1");
   return JSON.stringify([o.session_id || (PP.state.activeSession || {}).id || null, o.team_id || null, normalized]);
 };
@@ -80,18 +86,55 @@ PP.syncTimerToBackend = async function () {
     .eq("id", PP.state.activeSession.id);
 };
 
-PP.refreshAllData = async function () {
-  if (PP.state.mode !== "live") return;
+PP.clearSessionViews = function(){
+  PP.adminClearCredentials?.();
+  for(const id of ["gm-teams-grid","gm-paradoxes-list","inbox-arbitrages","inbox-ia","inbox-notes","gm-audit-list","gm-admin-users-list","studio-sessions-list","team-activity-feed","team-paradoxes-list","team-arbitrages-history","team-roadmap-cards","team-switcher-select","gm-session-select","team-hero-name","team-hero-meta","team-budget-val","team-budget-init-txt","team-budget-pct-txt","team-budget-diff-txt","team-carbon-val","team-carbon-status-txt","team-cannib-val","team-cannib-status-txt","gm-kpi-budget","gm-kpi-carbon","gm-kpi-paradoxes","team-session-subtitle"]){const el=document.getElementById(id);if(el)el.textContent="";}
+  Object.assign(PP.state,{user:null,profile:null,activeSession:null,sessions:[],teams:[],selectedTeamId:null,paradoxes:[],observations:[],accessRules:[],auditLogs:[],strictLock:false,timerRunning:false});
+};
+PP.restrictCurrentAccess = function(){
+  ++PP.authRouteVersion;PP.stopLiveSync();PP.adminClearCredentials?.();
+  PP.clearSessionViews();PP.state.mode="login";
+  document.getElementById("gm-view").classList.add("hidden");document.getElementById("team-view").classList.add("hidden");
+  document.getElementById("login-screen").classList.remove("hidden");
+  const err=document.getElementById("login-error");if(err){err.textContent="Accès indisponible ou équipe suspendue. Contactez le Maître du Jeu.";err.classList.remove("hidden");}
+};
+
+// Coalesce overlapping refreshes. An explicit refresh requested during a fetch
+// schedules one trailing snapshot so a mutation is never lost.
+PP.refreshAllData = function () {
+  if (PP.state.mode !== "live") return Promise.resolve();
+  const route = PP.authRouteVersion;
+  const sessionId = PP.state.activeSession?.id || null;
+  const prior = PP.refreshFlight;
+  if (prior?.route === route && prior.sessionId === sessionId) {
+    prior.again = true;
+    return prior.promise;
+  }
+  const flight = {route, sessionId, again: false};
+  PP.refreshFlight = flight;
+  const current = () => PP.refreshFlight === flight && PP.state.mode === "live" && PP.authRouteVersion === route;
+  flight.promise = (async () => {
+    do {
+      flight.again = false;
+      await PP.refreshLiveSnapshot(current, flight);
+    } while (flight.again && current());
+  })().finally(() => { if (PP.refreshFlight === flight) PP.refreshFlight = null; });
+  return flight.promise;
+};
+
+PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   const sb = PP.state.supabase;
-  const routeVersion = PP.authRouteVersion;
-  const isCurrent = () => PP.state.mode === "live" && PP.authRouteVersion === routeVersion;
 
   // 1. Charger les sessions
-  const { data: sessions } = await sb
+  const { data: sessions, error: sessionsError } = await sb
     .from("sessions")
     .select("*")
     .order("created_at", { ascending: false });
   if (!isCurrent()) return;
+  if (sessionsError) throw new Error("Impossible de synchroniser les promotions.");
+  if (PP.state.profile?.role === "team" && (!sessions || !sessions.length)) {
+    PP.restrictCurrentAccess(); return;
+  }
 
   if (sessions && sessions.length > 0) {
     PP.state.sessions = sessions;
@@ -103,7 +146,12 @@ PP.refreshAllData = async function () {
   }
 
   const activeSess = PP.state.activeSession;
-  if (!activeSess) return;
+  flight.sessionId = activeSess?.id || null;
+  if (!activeSess || !sessions?.length) {
+    Object.assign(PP.state,{sessions:[],activeSession:null,teams:[],paradoxes:[],observations:[],auditLogs:[],accessRules:[],timerRunning:false,strictLock:false});
+    if (!document.getElementById("gm-view").classList.contains("hidden")) PP.renderGM();
+    return;
+  }
 
   // Synchronisation chrono depuis timer_ends_at
   if (activeSess.timer_ends_at) {
@@ -118,19 +166,23 @@ PP.refreshAllData = async function () {
   PP.updateTimerUI();
 
   // 2. Charger équipes, paradoxes, observations, audit et règles d'accès en parallèle
+  const isGM = PP.state.profile?.role === "gm";
   const [teamsRes, paradoxesRes, obsRes, auditRes, accessRes] = await Promise.all([
     sb.from("teams").select("*").eq("session_id", activeSess.id).order("name", { ascending: true }),
-    sb.from("paradoxes").select("*").eq("session_id", activeSess.id).order("created_at", { ascending: false }),
+    sb.from("paradoxes").select("*").eq("session_id", activeSess.id).order("sequence_order", { ascending: true }),
     sb.from("observations").select("*").eq("session_id", activeSess.id).order("created_at", { ascending: false }),
-    sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(40),
-    sb.from("user_access_rules").select("*").order("email", { ascending: true })
+    isGM ? sb.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(40) : {data: []},
+    isGM ? sb.from("user_access_rules").select("*").order("email", { ascending: true }) : {data: []}
   ]);
   if (!isCurrent() || PP.state.activeSession?.id !== activeSess.id) return;
+  if ([teamsRes,paradoxesRes,obsRes,auditRes,accessRes].some(result => result.error)) throw new Error("Synchronisation incomplète. Nouvelle tentative automatique.");
 
+  if(PP.state.profile?.role==="team" && (!teamsRes.data || !teamsRes.data.some(t=>t.id===PP.state.profile.team_id))){PP.restrictCurrentAccess();return;}
   if (teamsRes.data) PP.state.teams = teamsRes.data;
   if (paradoxesRes.data) PP.state.paradoxes = paradoxesRes.data;
   if (obsRes.data) {
     PP.state.observations = obsRes.data;
+    PP.state.strictLock = false;
     const sysCfg = obsRes.data.find((o) => String(o.content || "").startsWith("[SYS_CONFIG]"));
     if (sysCfg) {
       try {
@@ -151,21 +203,55 @@ PP.refreshAllData = async function () {
 };
 
 PP.startRealtimeAndPolling = function () {
-  if (PP.state.pollInterval) clearInterval(PP.state.pollInterval);
-  PP.state.pollInterval = setInterval(() => {
-    if (PP.state.mode === "live") PP.refreshAllData();
-  }, PP.CONFIG.POLL_INTERVAL_MS);
+  PP.stopLiveSync();
+  const generation = PP.syncGeneration;
+  const current = () => PP.state.mode === "live" && generation === PP.syncGeneration;
+  const refresh = () => PP.refreshAllData().catch(() => console.warn("Synchronisation temporairement indisponible"));
+  // A connected socket alone does not prove that database changes arrive.
+  // Use 12s polling only after a recent event; otherwise retain 4s fallback.
+  const schedulePoll = () => {
+    if (!current()) return;
+    clearTimeout(PP.state.pollInterval);
+    const recentEvent = PP.realtimeLastEvent > 0 && Date.now()-PP.realtimeLastEvent < 60000;
+    const base = PP.realtimeHealthy && recentEvent ? 12000 : PP.CONFIG.POLL_INTERVAL_MS;
+    PP.state.pollInterval = setTimeout(async () => {
+      if (!current()) return;
+      if (!PP.refreshFlight) await refresh();
+      schedulePoll();
+    }, Math.round(base * (0.9 + Math.random() * 0.2)));
+  };
+  const onChange = () => {
+    if (!current()) return;
+    PP.realtimeLastEvent = Date.now();
+    if (PP.realtimeRefreshTimer) return;
+    PP.realtimeRefreshTimer = setTimeout(() => {
+      PP.realtimeRefreshTimer = null;
+      if (current()) refresh();
+    }, 150);
+  };
 
-  if (PP.state.mode === "live" && PP.state.supabase && !PP.state.realtimeChannel) {
-    PP.state.realtimeChannel = PP.state.supabase
-      .channel("pp-live-sync")
-      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => PP.refreshAllData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "teams" }, () => PP.refreshAllData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "paradoxes" }, () => PP.refreshAllData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "observations" }, () => PP.refreshAllData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "user_access_rules" }, () => PP.refreshAllData())
-      .subscribe();
+  if (current() && PP.state.supabase) {
+    const channel = PP.state.supabase.channel("pp-live-sync");
+    if (PP.state.profile?.role === "team") {
+      // Ignore DELETE payloads on shared publications; reconcile removals via polling.
+      const sid = PP.state.activeSession?.id, tid = PP.state.profile.team_id;
+      const subscriptions = [["sessions", "id", sid], ["teams", "id", tid], ["paradoxes", "team_id", tid], ["observations", "session_id", sid]];
+      for (const [table, column, value] of subscriptions) {
+        if (!value) continue;
+        for (const event of ["INSERT", "UPDATE"]) channel.on("postgres_changes", {event, schema: "public", table, filter: column+"=eq."+value}, onChange);
+      }
+    } else {
+      for (const table of ["sessions","teams","paradoxes","observations"]) channel.on("postgres_changes", {event:"*",schema:"public",table},onChange);
+    }
+    // Access suspension is enforced by RLS immediately; periodic polling clears the UI.
+    PP.state.realtimeChannel = channel.subscribe(status => {
+        if (!current()) return;
+        PP.realtimeHealthy = status === "SUBSCRIBED";
+        if (!PP.realtimeHealthy) PP.realtimeLastEvent = 0;
+        schedulePoll();
+      });
   }
+  schedulePoll();
 };
 
 PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVersion) {
@@ -184,34 +270,28 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
     throw new Error(error.message);
   }
 
-  // Vérifier si une règle d'accès personnalisée existe pour cet e-mail
-  const email = String(user.email || "").toLowerCase();
-  let effectiveRole = profile.role;
-  let effectiveTeamId = profile.team_id || null;
-
-  if (email) {
-    const { data: rule } = await sb
-      .from("user_access_rules")
-      .select("*")
-      .eq("email", email)
-      .maybeSingle();
-    if (!isCurrent()) return;
-
-    if (rule) {
-      if (rule.active === false) {
-        await sb.auth.signOut();
-        throw new Error("Votre accès a été suspendu par le Maître du Jeu.");
-      }
-      effectiveRole = rule.role || effectiveRole;
-      effectiveTeamId = rule.team_id || effectiveTeamId;
-    }
+  // The profile is authoritative; legacy access rules can suspend but cannot elevate a role.
+  const effectiveRole=profile.role;
+  const effectiveTeamId=profile.team_id||null;
+  if(profile.active===false || !["gm","team"].includes(effectiveRole) || (effectiveRole==="team"&&!effectiveTeamId)){
+    throw new Error("Accès suspendu ou équipe non affectée. Contactez le Maître du Jeu.");
   }
-
+  const email=String(user.email||"").toLowerCase();
+  if(email){
+    const {data:rule,error:ruleError}=await sb.from("user_access_rules").select("active").eq("email",email).maybeSingle();
+    if(!isCurrent())return;
+    if(ruleError||rule?.active===false)throw new Error("Accès non disponible. Contactez le Maître du Jeu.");
+  }
+  PP.clearSessionViews();
+  PP.state.sessions=[];PP.state.activeSession=null;PP.state.teams=[];PP.state.paradoxes=[];PP.state.observations=[];PP.state.selectedTeamId=effectiveTeamId;
   if (!isCurrent()) return;
   PP.state.user = user;
   PP.state.mode = "live";
   PP.state.profile = { ...profile, role: effectiveRole, team_id: effectiveTeamId };
-  await PP.refreshAllData();
+  try { await PP.refreshAllData(); } catch (error) {
+    if (isCurrent()) { PP.stopLiveSync(); PP.clearSessionViews(); PP.state.mode="login"; }
+    throw error;
+  }
   if (!isCurrent()) return;
   PP.startRealtimeAndPolling();
 
@@ -228,20 +308,15 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
     document.getElementById("btn-back-to-gm").classList.add("hidden");
     document.getElementById("team-conn-badge").innerHTML = `<span class="dot"></span> Supabase Live`;
 
-    if (effectiveTeamId) {
-      PP.state.selectedTeamId = effectiveTeamId;
-    } else if (profile.display_name) {
-      const match = PP.state.teams.find((t) =>
-        t.name.toLowerCase().includes(profile.display_name.toLowerCase())
-      );
-      if (match) PP.state.selectedTeamId = match.id;
-    }
+    PP.state.selectedTeamId=effectiveTeamId;
     PP.renderTeam();
   }
 };
 
 PP.enterDemoMode = function (role) {
   ++PP.authRouteVersion;
+  PP.adminClearCredentials?.();
+  PP.demoSessionStore?.clear();
   PP.stopLiveSync();
   PP.state.user = null;
   PP.state.mode = role === "gm" ? "demo-gm" : "demo-team";
@@ -274,6 +349,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   PP.bindStudioEvents();
   PP.bindGMEvents();
   PP.bindTeamEvents();
+  PP.bindAdminEvents?.();
 
   const pwdInput = document.getElementById("login-password");
   document.getElementById("toggle-password-btn").addEventListener("click", () => {
@@ -310,8 +386,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         await sb.auth.signOut();
       }
       if (PP.authRouteVersion !== routeVersion) return;
-      PP.state.user = null;
-      PP.state.profile = null;
+      PP.clearSessionViews();
       document.getElementById("gm-view").classList.add("hidden");
       document.getElementById("team-view").classList.add("hidden");
       document.getElementById("login-screen").classList.remove("hidden");
