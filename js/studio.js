@@ -84,7 +84,7 @@ PP.renderStudioSessions = function () {
       <div class="item-card ${isActive ? "selected-crisis" : ""}">
         <div class="item-top-row">
           <span class="pill-counter">${isActive ? "● Session active" : "Phase " + (s.current_phase || 1)}</span>
-          <span class="muted-text">${PP.escapeHtml(s.status || "running")}</span>
+          <span class="muted-text">${PP.escapeHtml(({draft:"En attente",running:"En cours",paused:"En pause",finished:"Terminée"})[s.status] || "Statut inconnu")}</span>
         </div>
         <div class="item-title">${PP.escapeHtml(s.name)}</div>
         <div class="item-actions-row">
@@ -160,7 +160,7 @@ PP.switchActiveSession = async function (sessionId) {
   if(PP.state.mode!=="live"){
     PP.saveDemoSession();PP.state.activeSession=found;
     const stored=PP.demoSessionStore.get(sessionId)||{teams:[],paradoxes:[],observations:[],timerSeconds:900,timerRunning:false};
-    Object.assign(PP.state,stored);PP.state.selectedTeamId=PP.state.teams[0]?.id||null;PP.updateTimerUI();PP.renderGM();
+    Object.assign(PP.state,stored);PP.state.selectedTeamId=PP.state.teams[0]?.id||null;PP.updateTimerUI();if(PP.isCandide?.())PP.renderTeam();else PP.renderGM();
   }else{
     PP.state.activeSession=found;PP.state.teams=[];PP.state.paradoxes=[];PP.state.observations=[];await PP.refreshAllData();
   }
