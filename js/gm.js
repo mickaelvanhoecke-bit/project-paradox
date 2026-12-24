@@ -77,6 +77,7 @@ PP.renderGM = function () {
   // 9. Audit
   PP.renderGMAudit();
   PP.adminRender?.();
+  PP.messagesEnsureSync?.();
 };
 
 PP.renderGMTeams = function (teams) {
@@ -859,6 +860,7 @@ PP.bindGMEvents = function () {
     document.getElementById("gm-view").classList.add("hidden");
     document.getElementById("team-view").classList.remove("hidden");
     document.getElementById("btn-back-to-gm").classList.remove("hidden");
+    document.getElementById("team-conn-badge").innerHTML = PP.state.mode === "live" ? `<span class="dot"></span> Aperçu GM · Live` : `<span class="dot"></span> Mode Démo isolé`;
     PP.renderTeam();
   });
 
