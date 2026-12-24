@@ -56,8 +56,6 @@ PP.saveCrisisCards = function (cards) {
 PP.renderStudio = function () {
   PP.renderStudioSessions();
   PP.renderStudioCards();
-  PP.renderStudioTeams();
-  PP.renderStudioAccess();
   PP.syncCardPresetDropdown();
 };
 
@@ -126,151 +124,6 @@ PP.renderStudioCards = function () {
   `).join("");
 };
 
-PP.renderStudioTeams = function () {
-  const container = document.getElementById("studio-teams-table");
-  if (!container) return;
-  const teams = PP.state.teams || [];
-  if (teams.length === 0) {
-    container.innerHTML = `<p class="muted-text">Aucune équipe dans cette session. Cliquez sur « + Ajouter une équipe ».</p>`;
-    return;
-  }
-
-  container.innerHTML = `
-    <div class="teams-grid">
-      ${teams.map((t) => {
-        const slug = t.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, ".");
-        const suggestedEmail = `${slug}@paradox.local`;
-        return `
-          <div class="item-card">
-            <div class="item-top-row">
-              <span class="pill-counter">UUID: ${String(t.id).slice(0, 8)}…</span>
-              <button type="button" class="btn btn-glass btn-sm" onclick="PP.resetTeamGauges('${t.id}')">↺ Réinitialiser jauges</button>
-            </div>
-            <div class="item-title">${PP.escapeHtml(t.name)}</div>
-            <div class="item-body">
-              Budget : <strong>${PP.formatMoney(t.budget_current)}</strong> / ${PP.formatMoney(t.budget_initial)} •
-              Carbone : <strong>${Number(t.carbon_score).toFixed(1)} tCO₂</strong> •
-              Cannib. : <strong>${Number(t.cannibalization_rate).toFixed(1)} %</strong>
-            </div>
-            <div class="gm-reply-box" style="margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
-              <span><strong>Accès suggéré :</strong> <code>${PP.escapeHtml(suggestedEmail)}</code></span>
-              <button type="button" class="icon-chip" onclick="navigator.clipboard.writeText('${suggestedEmail}'); PP.showToast('Email copié : ${suggestedEmail}', 'success')">📋 Copier</button>
-              <button type="button" class="icon-chip" onclick="PP.prefillAccessForm('${suggestedEmail}', '${t.id}')">🔐 Attribuer</button>
-            </div>
-          </div>
-        `;
-      }).join("")}
-    </div>
-  `;
-};
-
-/* =========================================================
-   GESTION DES DROITS & ACCÈS UTILISATEURS (BLOC 4 STUDIO)
-   ========================================================= */
-PP.prefillAccessForm = function (email, teamId) {
-  const emailInput = document.getElementById("access-email");
-  const roleSelect = document.getElementById("access-role");
-  const teamSelect = document.getElementById("access-team-select");
-  if (emailInput) emailInput.value = email;
-  if (roleSelect) roleSelect.value = "team";
-  if (teamSelect) {
-    teamSelect.disabled = false;
-    teamSelect.value = teamId || "";
-  }
-  if (emailInput) emailInput.scrollIntoView({ behavior: "smooth", block: "center" });
-  PP.showToast(`Formulaire d'accès pré-rempli pour ${email}`, "info");
-};
-
-PP.renderStudioAccess = function () {
-  const teamSelect = document.getElementById("access-team-select");
-  const list = document.getElementById("studio-access-list");
-  const counter = document.getElementById("studio-access-count");
-  const teams = PP.state.teams || [];
-  const rules = PP.state.accessRules || [];
-
-  if (teamSelect) {
-    const prev = teamSelect.value || "";
-    teamSelect.innerHTML = `<option value="">— Toutes / Non applicable (GM) —</option>` +
-      teams.map((t) => `<option value="${t.id}">${PP.escapeHtml(t.name)}</option>`).join("");
-    teamSelect.value = prev;
-  }
-
-  if (counter) {
-    counter.textContent = `${rules.length} accès`;
-  }
-
-  if (!list) return;
-
-  if (rules.length === 0) {
-    list.innerHTML = `<p class="muted-text">Aucun accès personnalisé configuré pour cette session. Ajoutez un e-mail ci-dessus pour attribuer un rôle.</p>`;
-    return;
-  }
-
-  list.innerHTML = rules.map((r) => {
-    const team = teams.find((t) => t.id === r.team_id);
-    const isGM = r.role === "gm";
-    const isActive = r.active !== false;
-    return `
-      <div class="item-card ${isActive ? "" : "paradox-resolved"}">
-        <div class="item-top-row">
-          <span class="pill-counter ${isGM ? "" : "amber"}">
-            ${isGM ? "🎛 Maître du Jeu" : `🛡 ${PP.escapeHtml(team ? team.name : "Équipe")}`}
-          </span>
-          <span class="tag-pill ${isActive ? "green" : ""}" style="${isActive ? "" : "background:rgba(239,68,68,0.14); color:#dc2626;"}">
-            ${isActive ? "● Actif" : "● Suspendu"}
-          </span>
-        </div>
-        <div class="item-title">${PP.escapeHtml(r.email)}</div>
-        <div class="item-actions-row">
-          <button type="button" class="btn btn-glass btn-sm" onclick="PP.toggleUserAccessStatus('${PP.escapeHtml(r.email)}', ${!isActive})">
-            ${isActive ? "⏸ Suspendre" : "▶ Réactiver"}
-          </button>
-          <button type="button" class="btn btn-danger-soft btn-sm" onclick="PP.deleteUserAccess('${PP.escapeHtml(r.email)}')">
-            🗑 Supprimer
-          </button>
-        </div>
-      </div>
-    `;
-  }).join("");
-};
-
-PP.toggleUserAccessStatus = async function (email, nextActive) {
-  if (PP.state.mode === "live") {
-    const { error } = await PP.state.supabase
-      .from("user_access_rules")
-      .update({ active: nextActive })
-      .eq("email", email);
-    if (error) {
-      PP.showToast("Erreur droits : " + error.message, "error");
-      return;
-    }
-    await PP.refreshAllData();
-  } else {
-    const r = (PP.state.accessRules || []).find((x) => x.email === email);
-    if (r) r.active = nextActive;
-    PP.renderStudioAccess();
-  }
-  PP.showToast(nextActive ? `Accès réactivé pour ${email}` : `Accès suspendu pour ${email}`, "info");
-};
-
-PP.deleteUserAccess = async function (email) {
-  if (PP.state.mode === "live") {
-    const { error } = await PP.state.supabase
-      .from("user_access_rules")
-      .delete()
-      .eq("email", email);
-    if (error) {
-      PP.showToast("Erreur suppression : " + error.message, "error");
-      return;
-    }
-    await PP.refreshAllData();
-  } else {
-    PP.state.accessRules = (PP.state.accessRules || []).filter((x) => x.email !== email);
-    PP.renderStudioAccess();
-  }
-  PP.showToast(`Accès supprimé pour ${email}`, "info");
-};
-
 PP.loadCardIntoForm = function (cardId) {
   const card = PP.getCrisisCards().find((c) => c.id === cardId);
   if (!card) return;
@@ -295,12 +148,24 @@ PP.deleteCrisisCard = function (cardId) {
   PP.showToast("Carte supprimée de la bibliothèque", "info");
 };
 
+PP.demoSessionStore = new Map();
+PP.saveDemoSession = function () {
+  const session=PP.state.activeSession;if(!session)return;
+  PP.demoSessionStore.set(session.id,{teams:PP.state.teams,paradoxes:PP.state.paradoxes,observations:PP.state.observations,timerSeconds:PP.state.timerSeconds,timerRunning:PP.state.timerRunning});
+};
 PP.switchActiveSession = async function (sessionId) {
-  const found = PP.state.sessions.find((s) => s.id === sessionId);
-  if (!found) return;
-  PP.state.activeSession = found;
-  await PP.refreshAllData();
-  PP.showToast(`Session active : ${found.name}`, "success");
+  const found=PP.state.sessions.find(s=>s.id===sessionId);if(!found)return;
+  if(PP.state.activeSession?.id===sessionId)return;
+  PP.adminClearCredentials?.();
+  if(PP.state.mode!=="live"){
+    PP.saveDemoSession();PP.state.activeSession=found;
+    const stored=PP.demoSessionStore.get(sessionId)||{teams:[],paradoxes:[],observations:[],timerSeconds:900,timerRunning:false};
+    Object.assign(PP.state,stored);PP.state.selectedTeamId=PP.state.teams[0]?.id||null;PP.updateTimerUI();PP.renderGM();
+  }else{
+    PP.state.activeSession=found;PP.state.teams=[];PP.state.paradoxes=[];PP.state.observations=[];await PP.refreshAllData();
+  }
+  if(!document.getElementById("gm-tab-admin")?.classList.contains("hidden"))await PP.adminLoad?.();
+  PP.showToast(`Session sélectionnée : ${found.name}`,"success");
 };
 
 PP.resetTeamGauges = async function (teamId) {
@@ -337,56 +202,6 @@ PP.bindStudioEvents = function () {
     });
   }
 
-  // Formulaire Droits & Accès Utilisateurs
-  const accessRoleSelect = document.getElementById("access-role");
-  const accessTeamSelect = document.getElementById("access-team-select");
-  if (accessRoleSelect && accessTeamSelect) {
-    accessRoleSelect.addEventListener("change", () => {
-      const isGM = accessRoleSelect.value === "gm";
-      accessTeamSelect.disabled = isGM;
-      if (isGM) accessTeamSelect.value = "";
-    });
-  }
-
-  const addAccessForm = document.getElementById("studio-add-access-form");
-  if (addAccessForm) {
-    addAccessForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = document.getElementById("access-email").value.trim().toLowerCase();
-      const role = document.getElementById("access-role").value || "team";
-      const teamId = role === "gm" ? null : (document.getElementById("access-team-select").value || null);
-      if (!email) return;
-
-      const payload = {
-        email,
-        role,
-        team_id: teamId,
-        active: true
-      };
-
-      if (PP.state.mode === "live") {
-        const { error } = await PP.state.supabase
-          .from("user_access_rules")
-          .upsert(payload, { onConflict: "email" });
-        if (error) {
-          PP.showToast("Erreur table user_access_rules : " + error.message, "error");
-          return;
-        }
-        await PP.refreshAllData();
-      } else {
-        PP.state.accessRules = PP.state.accessRules || [];
-        const idx = PP.state.accessRules.findIndex((x) => x.email === email);
-        if (idx >= 0) PP.state.accessRules[idx] = payload;
-        else PP.state.accessRules.unshift(payload);
-        PP.renderStudioAccess();
-      }
-
-      addAccessForm.reset();
-      if (accessTeamSelect) accessTeamSelect.disabled = false;
-      PP.showToast(`Droits enregistrés pour ${email}`, "success");
-    });
-  }
-
   const addCardForm = document.getElementById("studio-add-card-form");
   if (addCardForm) {
     addCardForm.addEventListener("submit", (e) => {
@@ -419,89 +234,28 @@ PP.bindStudioEvents = function () {
     });
   }
 
-  const createSessionForm = document.getElementById("studio-create-session-form");
-  if (createSessionForm) {
-    createSessionForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("studio-session-name").value.trim();
-      const initialBudget = Number(document.getElementById("studio-initial-budget").value || 100000);
-      const autoTeamsCount = Number(document.getElementById("studio-auto-teams").value || 0);
-      if (!name) return;
-
-      const teamNames = ["Équipe Alpha", "Équipe Bêta", "Équipe Gamma", "Équipe Delta", "Équipe Epsilon", "Équipe Zêta"];
-
-      if (PP.state.mode === "live") {
-        let scenarioId = PP.state.activeSession ? PP.state.activeSession.scenario_id : null;
-        if (!scenarioId) {
-          const { data: scens } = await PP.state.supabase.from("scenarios").select("id").limit(1);
-          if (scens && scens.length > 0) scenarioId = scens[0].id;
-        }
-
-        const payload = {
-          name,
-          status: "running",
-          current_phase: 1,
-          timer_ends_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
-        };
-        if (scenarioId) payload.scenario_id = scenarioId;
-
-        const { data: newSess, error } = await PP.state.supabase
-          .from("sessions")
-          .insert(payload)
-          .select()
-          .single();
-
-        if (error) {
-          PP.showToast("Erreur création session : " + error.message, "error");
-          return;
-        }
-
-        if (autoTeamsCount > 0 && newSess) {
-          const rows = [];
-          for (let i = 0; i < autoTeamsCount; i++) {
-            rows.push({
-              session_id: newSess.id,
-              name: teamNames[i] || `Équipe ${i + 1}`,
-              budget_initial: initialBudget,
-              budget_current: initialBudget,
-              carbon_score: 30,
-              cannibalization_rate: 5
-            });
-          }
-          await PP.state.supabase.from("teams").insert(rows);
-        }
-
-        PP.state.activeSession = newSess;
-        createSessionForm.reset();
-        await PP.refreshAllData();
-        PP.showToast(`Session « ${name} » créée et activée !`, "success");
-      } else {
-        const newId = "demo-session-" + Date.now();
-        const newSess = {
-          id: newId,
-          name,
-          status: "running",
-          current_phase: 1,
-          timer_ends_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
-        };
-        PP.state.sessions.unshift(newSess);
-        PP.state.activeSession = newSess;
-        PP.state.teams = [];
-        for (let i = 0; i < autoTeamsCount; i++) {
-          PP.state.teams.push({
-            id: "demo-team-" + Date.now() + "-" + i,
-            session_id: newId,
-            name: teamNames[i] || `Équipe ${i + 1}`,
-            budget_initial: initialBudget,
-            budget_current: initialBudget,
-            carbon_score: 30,
-            cannibalization_rate: 5
-          });
-        }
-        createSessionForm.reset();
-        PP.renderGM();
-        PP.showToast(`Session démo « ${name} » créée !`, "success");
+  const createSessionForm=document.getElementById("studio-create-session-form");
+  if(createSessionForm)createSessionForm.addEventListener("submit",async e=>{
+    e.preventDefault();if(!PP.adminIsGM()||PP.adminState.busy)return;
+    const name=document.getElementById("studio-session-name").value.trim();
+    const budget=Number(document.getElementById("studio-initial-budget").value);
+    const count=Number(document.getElementById("studio-auto-teams").value);
+    if(!name||name.length>160||!Number.isFinite(budget)||budget<10000||budget>1e8||!Number.isInteger(count)||count<1||count>12){PP.showToast("Paramètres de promotion invalides","error");return;}
+    const btn=createSessionForm.querySelector('button[type="submit"]');btn.disabled=true;const route=PP.authRouteVersion;
+    try{
+      PP.adminClearCredentials();
+      if(PP.state.mode==="live"){
+        const {data:sessionId,error}=await PP.state.supabase.rpc("pp_create_promotion",{p_name:name,p_budget:budget,p_count:count});
+        if(error||!sessionId)throw Error("Création de la promotion impossible. Vérifiez le serveur.");
+        if(route!==PP.authRouteVersion)return;
+        PP.state.activeSession={id:sessionId};PP.state.teams=[];PP.state.paradoxes=[];PP.state.observations=[];await PP.refreshAllData();
+      }else{
+        PP.saveDemoSession();const newId="demo-session-"+Date.now();const labels=["Alpha","Bêta","Gamma","Delta","Epsilon","Zêta"];
+        const session={id:newId,name,status:"draft",current_phase:1,timer_ends_at:null};PP.state.sessions.unshift(session);PP.state.activeSession=session;
+        PP.state.teams=Array.from({length:count},(_,i)=>({id:`demo-team-${newId}-${i}`,session_id:newId,name:`Équipe ${labels[i]||i+1}`,budget_initial:budget,budget_current:budget,carbon_score:30,cannibalization_rate:5}));
+        PP.state.paradoxes=[];PP.state.observations=[];PP.state.timerSeconds=900;PP.state.timerRunning=false;PP.state.selectedTeamId=PP.state.teams[0].id;PP.updateTimerUI();PP.renderGM();
       }
-    });
-  }
+      if(route===PP.authRouteVersion){createSessionForm.reset();await PP.adminLoad();PP.showToast(`Promotion « ${name} » créée en attente. Générer les comptes avant lancement.`,"success");}
+    }catch(error){PP.showToast(error.message,"error");}finally{btn.disabled=false;}
+  });
 };
