@@ -6,6 +6,7 @@ window.PP = window.PP || {};
 PP.authRouteVersion = 0;
 
 PP.stopLiveSync = function () {
+  PP.messageStop?.();
   if (PP.state.pollInterval) clearTimeout(PP.state.pollInterval);
   PP.state.pollInterval = null;
   clearTimeout(PP.realtimeRefreshTimer);
@@ -87,7 +88,10 @@ PP.syncTimerToBackend = async function () {
 };
 
 PP.clearSessionViews = function(){
+  PP.messageReset?.();
   PP.adminClearCredentials?.();
+  document.getElementById("team-view")?.classList.remove("candide-mode");
+  document.getElementById("candide-session-wrapper")?.classList.add("hidden");
   for(const id of ["gm-teams-grid","gm-paradoxes-list","inbox-arbitrages","inbox-ia","inbox-notes","gm-audit-list","gm-admin-users-list","studio-sessions-list","team-activity-feed","team-paradoxes-list","team-arbitrages-history","team-roadmap-cards","team-switcher-select","gm-session-select","team-hero-name","team-hero-meta","team-budget-val","team-budget-init-txt","team-budget-pct-txt","team-budget-diff-txt","team-carbon-val","team-carbon-status-txt","team-cannib-val","team-cannib-status-txt","gm-kpi-budget","gm-kpi-carbon","gm-kpi-paradoxes","team-session-subtitle"]){const el=document.getElementById(id);if(el)el.textContent="";}
   Object.assign(PP.state,{user:null,profile:null,activeSession:null,sessions:[],teams:[],selectedTeamId:null,paradoxes:[],observations:[],accessRules:[],auditLogs:[],strictLock:false,timerRunning:false});
 };
@@ -135,6 +139,14 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   if (PP.state.profile?.role === "team" && (!sessions || !sessions.length)) {
     PP.restrictCurrentAccess(); return;
   }
+  // Empty promotions are legitimate for an observer; check the authoritative active role
+  // before showing an empty view so a suspended observer cannot keep an old snapshot.
+  if (PP.state.profile?.role === "candide" && (!sessions || !sessions.length)) {
+    const {data:role,error:roleError}=await sb.rpc("get_my_role");
+    if(!isCurrent())return;
+    if(roleError)throw new Error("Impossible de vérifier l’accès Candide.");
+    if(role!=="candide"){PP.restrictCurrentAccess();return;}
+  }
 
   if (sessions && sessions.length > 0) {
     PP.state.sessions = sessions;
@@ -150,6 +162,7 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   if (!activeSess || !sessions?.length) {
     Object.assign(PP.state,{sessions:[],activeSession:null,teams:[],paradoxes:[],observations:[],auditLogs:[],accessRules:[],timerRunning:false,strictLock:false});
     if (!document.getElementById("gm-view").classList.contains("hidden")) PP.renderGM();
+    if (!document.getElementById("team-view").classList.contains("hidden")) PP.renderTeam();
     return;
   }
 
@@ -240,6 +253,8 @@ PP.startRealtimeAndPolling = function () {
         if (!value) continue;
         for (const event of ["INSERT", "UPDATE"]) channel.on("postgres_changes", {event, schema: "public", table, filter: column+"=eq."+value}, onChange);
       }
+    } else if (PP.state.profile?.role === "candide") {
+      for (const table of ["sessions","teams","paradoxes","observations"]) for(const event of ["INSERT","UPDATE"]) channel.on("postgres_changes",{event,schema:"public",table},onChange);
     } else {
       for (const table of ["sessions","teams","paradoxes","observations"]) channel.on("postgres_changes", {event:"*",schema:"public",table},onChange);
     }
@@ -273,7 +288,7 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
   // The profile is authoritative; legacy access rules can suspend but cannot elevate a role.
   const effectiveRole=profile.role;
   const effectiveTeamId=profile.team_id||null;
-  if(profile.active===false || !["gm","team"].includes(effectiveRole) || (effectiveRole==="team"&&!effectiveTeamId)){
+  if(profile.active===false || !["gm","team","candide"].includes(effectiveRole) || (effectiveRole==="team"&&!effectiveTeamId)){
     throw new Error("Accès suspendu ou équipe non affectée. Contactez le Maître du Jeu.");
   }
   const email=String(user.email||"").toLowerCase();
@@ -306,7 +321,7 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
     document.getElementById("gm-view").classList.add("hidden");
     document.getElementById("team-view").classList.remove("hidden");
     document.getElementById("btn-back-to-gm").classList.add("hidden");
-    document.getElementById("team-conn-badge").innerHTML = `<span class="dot"></span> Supabase Live`;
+    document.getElementById("team-conn-badge").innerHTML = effectiveRole==="candide" ? `<span class="dot"></span> Candide · Consultation` : `<span class="dot"></span> Supabase Live`;
 
     PP.state.selectedTeamId=effectiveTeamId;
     PP.renderTeam();
@@ -314,17 +329,27 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
 };
 
 PP.enterDemoMode = function (role) {
+  PP.messageReset?.();
   ++PP.authRouteVersion;
   PP.adminClearCredentials?.();
   PP.demoSessionStore?.clear();
   PP.stopLiveSync();
   PP.state.user = null;
-  PP.state.mode = role === "gm" ? "demo-gm" : "demo-team";
-  PP.state.profile = { role, display_name: role === "gm" ? "Maître du Jeu (Démo)" : "Équipe Alpha (Démo)" };
+  PP.state.mode = role === "gm" ? "demo-gm" : role==="candide" ? "demo-candide" : "demo-team";
+  PP.state.profile = { role, display_name: role === "gm" ? "Maître du Jeu (Démo)" : role==="candide" ? "Candide (Démo)" : "Équipe Alpha (Démo)" };
   PP.state.accessRules = [
     { email: "equipe.alpha@paradox.local", role: "team", team_id: null, active: true }
   ];
   PP.loadDemoData();
+  if(role==="candide"){
+    const other={id:"candide-demo-session-2",name:"Promotion de démonstration — deuxième groupe",status:"draft",current_phase:1,timer_ends_at:null};
+    PP.state.sessions.push(other);
+    PP.demoSessionStore.set(other.id,{teams:[
+      {id:"candide-demo-gamma",session_id:other.id,name:"Équipe Gamma",budget_initial:100000,budget_current:84000,carbon_score:35,cannibalization_rate:7},
+      {id:"candide-demo-delta",session_id:other.id,name:"Équipe Delta",budget_initial:100000,budget_current:95000,carbon_score:26,cannibalization_rate:3}
+    ],paradoxes:[],observations:[],timerSeconds:900,timerRunning:false});
+    PP.state.auditLogs=[];PP.state.accessRules=[];
+  }
   PP.updateTimerUI();
 
   document.getElementById("login-screen").classList.add("hidden");
@@ -337,7 +362,7 @@ PP.enterDemoMode = function (role) {
     document.getElementById("gm-view").classList.add("hidden");
     document.getElementById("team-view").classList.remove("hidden");
     document.getElementById("btn-back-to-gm").classList.add("hidden");
-    document.getElementById("team-conn-badge").innerHTML = `<span class="dot"></span> Mode Démo isolé`;
+    document.getElementById("team-conn-badge").innerHTML = role==="candide" ? `<span class="dot"></span> Candide · Démo` : `<span class="dot"></span> Mode Démo isolé`;
     PP.renderTeam();
   }
 };
@@ -350,6 +375,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   PP.bindGMEvents();
   PP.bindTeamEvents();
   PP.bindAdminEvents?.();
+  PP.bindUserEvents?.();
+  PP.bindMessageEvents?.();
 
   const pwdInput = document.getElementById("login-password");
   document.getElementById("toggle-password-btn").addEventListener("click", () => {
@@ -375,6 +402,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-demo-gm").addEventListener("click", () => PP.enterDemoMode("gm"));
   document.getElementById("btn-demo-team").addEventListener("click", () => PP.enterDemoMode("team"));
+  document.getElementById("btn-demo-candide")?.addEventListener("click", () => PP.enterDemoMode("candide"));
 
   document.querySelectorAll(".btn-logout").forEach((btn) => {
     btn.addEventListener("click", async () => {

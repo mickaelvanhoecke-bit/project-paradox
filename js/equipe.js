@@ -43,6 +43,7 @@ PP.ROADMAPS = {
 };
 
 PP.isTeamSubmissionLocked = function () {
+  if(PP.isCandide?.())return {locked:true,reason:"Consultation Candide : les arbitrages ne sont pas modifiables."};
   const session = PP.state.activeSession;
   if (!session) return { locked:true,reason:"Aucune session accessible." };
   if (session.status !== "running") {
@@ -64,20 +65,36 @@ PP.isTeamSubmissionLocked = function () {
 
 PP.renderTeam = function () {
   const session = PP.state.activeSession;
+  const candide=Boolean(PP.isCandide?.());
+  const view=document.getElementById("team-view");
+  view.classList.toggle("candide-mode",candide);
+  document.getElementById("team-drawer-subtitle").textContent=candide?"Espace Candide":"Espace Équipe";
+  document.getElementById("candide-readonly-banner").classList.toggle("hidden",!candide);
+  document.getElementById("candide-session-wrapper").classList.toggle("hidden",!candide);
+  const scope=document.getElementById("candide-session-select");
+  if(candide){
+    scope.replaceChildren();
+    for(const s of PP.state.sessions||[]){const o=document.createElement("option");o.value=s.id;o.textContent=s.name;o.selected=s.id===session?.id;scope.append(o);}
+    scope.disabled=!PP.state.sessions?.length;
+  }
+  view.querySelectorAll(".page-eyebrow").forEach(e=>e.textContent=candide?"ESPACE CANDIDE":"ESPACE ÉQUIPE");
+  const subhead=document.querySelector("#team-tab-paradoxes .page-intro > p:last-child");
+  if(subhead)subhead.textContent=candide?"Consultez les crises et décisions de l’équipe sélectionnée.":"Analysez vos crises et transmettez vos décisions.";
+  const instructions=document.getElementById("team-crises-instructions");if(instructions)instructions.textContent=candide?"Crises de l’équipe sélectionnée, en lecture seule.":"Cliquez sur une crise ouverte pour la sélectionner dans le formulaire.";
   const own=PP.state.mode==="live" && PP.state.profile?.role==="team";
   const teams=(PP.state.teams||[]).filter(t=>!own||t.id===PP.state.profile.team_id);
   if(own)PP.state.selectedTeamId=PP.state.profile.team_id;
   if(own&&!teams.length){PP.restrictCurrentAccess();return;}
 
-  if (!PP.state.selectedTeamId && teams.length > 0) {
-    PP.state.selectedTeamId = teams[0].id;
-  }
+  if (!teams.some(t=>t.id===PP.state.selectedTeamId)) PP.state.selectedTeamId=teams[0]?.id||null;
+  document.getElementById("team-empty-banner").classList.toggle("hidden",!candide||teams.length>0);
+  view.querySelectorAll(".tab-panel").forEach(e=>e.classList.toggle("no-team-data",candide&&!teams.length));
 
   const team = teams.find((t) => t.id === PP.state.selectedTeamId) || teams[0];
 
   // Topbar infos
   const sub = document.getElementById("team-session-subtitle");
-  if (sub && session) sub.textContent = session.name;
+  if (sub) sub.textContent = session?.name || "Aucune promotion";
 
   const switcher = document.getElementById("team-switcher-select");
   if (switcher) {
@@ -118,7 +135,7 @@ PP.renderTeam = function () {
     submitArbBtn.disabled = lockState.locked;
   }
 
-  if (!team) return;
+  if (!team) { PP.messagesEnsureSync?.(); return; }
 
   // Carte Hero & Badge Santé Corrigé
   document.getElementById("team-hero-name").textContent = team.name;
@@ -189,12 +206,13 @@ PP.renderTeam = function () {
   );
   PP.renderTeamArbitragesAndFeedback(teamObs, team.id);
   PP.renderTeamFeed(PP.dedupeIAObservations(teamObs));
+  PP.messagesEnsureSync?.();
 };
 
 PP.renderTeamRoadmap = function (phase, teamId) {
   const data = PP.ROADMAPS[phase] || PP.ROADMAPS[1];
   document.getElementById("team-roadmap-title").textContent = data.title;
-  document.getElementById("team-roadmap-subtitle").textContent = data.subtitle;
+  document.getElementById("team-roadmap-subtitle").textContent = PP.isCandide?.() ? data.subtitle.split(" — ")[0]+" — Consultation des jalons" : data.subtitle;
 
   const dots = document.querySelectorAll("#team-roadmap-dots .p-dot");
   dots.forEach((d, i) => d.classList.toggle("active", i < phase));
@@ -204,10 +222,10 @@ PP.renderTeamRoadmap = function (phase, teamId) {
     const key = `${teamId}_${step.id}`;
     const isDone = Boolean(PP.state.roadmapDone[key]);
     return `
-      <div class="roadmap-step ${isDone ? "done" : ""}" onclick="PP.toggleRoadmapStep('${key}')">
+      <div class="roadmap-step ${isDone && !PP.isCandide?.() ? "done" : ""}" ${PP.isCandide?.() ? "" : `onclick="PP.toggleRoadmapStep('${key}')"`}>
         <div class="roadmap-step-top">
           <span>${PP.escapeHtml(step.title)}</span>
-          <span>${isDone ? "✓ Fait" : "○ À faire"}</span>
+          <span>${PP.isCandide?.() ? "Objectif" : isDone ? "✓ Fait" : "○ À faire"}</span>
         </div>
         <p class="muted-text" style="font-size:0.82rem;">${PP.escapeHtml(step.desc)}</p>
       </div>
@@ -216,6 +234,7 @@ PP.renderTeamRoadmap = function (phase, teamId) {
 };
 
 PP.toggleRoadmapStep = function (key) {
+  if(PP.isCandide?.())return;
   PP.state.roadmapDone[key] = !PP.state.roadmapDone[key];
   localStorage.setItem("pp_roadmap_done", JSON.stringify(PP.state.roadmapDone));
   PP.renderTeam();
@@ -231,18 +250,18 @@ PP.renderTeamParadoxes = function (teamParadoxes) {
   }
 
   list.innerHTML = teamParadoxes.map((p, idx) => {
-    const isOpen = p.status === "open";
+    const isOpen = p.status === "open", canSelect=isOpen&&!PP.isCandide?.();
     const isSelected = PP.state.teamFormDraft.paradoxId === p.id;
     return `
-      <div class="item-card ${isOpen ? "paradox-open clickable" : "paradox-resolved"} ${isSelected ? "selected-crisis" : ""}"
-           onclick="${isOpen ? `PP.selectCrisisForArbitrage('${p.id}')` : ""}">
+      <div class="item-card ${isOpen ? "paradox-open" : "paradox-resolved"} ${canSelect ? "clickable" : ""} ${isSelected && canSelect ? "selected-crisis" : ""}"
+           ${canSelect ? `onclick="PP.selectCrisisForArbitrage('${p.id}')"` : ""}>
         <div class="item-top-row">
           <span class="accent-amber" style="font-weight:700;">Paradoxe #${idx + 1}</span>
           <span class="pill-counter ${isOpen ? "amber" : ""}">${isOpen ? "Urgence • Ouvert" : "✓ Résolu"}</span>
         </div>
         <div class="item-title">${PP.escapeHtml(p.title)}</div>
         <div class="item-body">${PP.escapeHtml(p.description)}</div>
-        ${isOpen ? `<div style="margin-top:8px; font-size:0.78rem; font-weight:700; color:#d97706;">Cliquer pour arbitrer cette crise →</div>` : ""}
+        ${canSelect ? `<div style="margin-top:8px; font-size:0.78rem; font-weight:700; color:#d97706;">Cliquer pour arbitrer cette crise →</div>` : ""}
       </div>
     `;
   }).join("");
@@ -265,6 +284,7 @@ PP.syncTeamParadoxSelect = function (openParadoxes) {
 };
 
 PP.selectCrisisForArbitrage = function (paradoxId) {
+  if(PP.isCandide?.())return;
   PP.state.teamFormDraft.paradoxId = paradoxId;
   const select = document.getElementById("arb-paradox-select");
   if (select) select.value = paradoxId;
@@ -321,7 +341,7 @@ PP.renderTeamArbitragesAndFeedback = function (teamObs, teamId) {
             <div class="gm-reply-box ${String(r.content).includes("VALIDÉ") ? "validated" : ""}">
               <strong>Message du Maître du Jeu (${PP.formatTime(r.created_at)}) :</strong><br/>
               ${PP.escapeHtml(cleanMsg)}
-              ${needsComplement ? `
+              ${needsComplement&&!PP.isCandide?.() ? `
                 <div style="margin-top:8px;">
                   <button type="button" class="btn btn-warning btn-sm" onclick="PP.prefillComplement('${arb.id}')">
                     ↩ Compléter cet arbitrage
@@ -337,6 +357,7 @@ PP.renderTeamArbitragesAndFeedback = function (teamObs, teamId) {
 };
 
 PP.prefillComplement = function (arbId) {
+  if(PP.isCandide?.())return;
   const arb = PP.state.observations.find((o) => o.id === arbId);
   if (!arb) return;
   const matchCrise = String(arb.content || "").match(/\(Crise\s*:\s*([^)]+)\)/i);

@@ -6,6 +6,7 @@ PP.adminKey = () => [PP.authRouteVersion, PP.state.mode, PP.state.activeSession?
 PP.adminIsGM = () => PP.state.mode === "demo-gm" || (PP.state.mode === "live" && PP.state.profile?.role === "gm" && PP.state.profile.active !== false);
 PP.adminClearCredentials = () => {
   PP.adminState.credentials = [];
+  PP.userClearCredentials?.();
   const node=document.getElementById("admin-credentials-list"); if(node) node.replaceChildren();
   document.getElementById("admin-credentials")?.classList.add("hidden");
 };
