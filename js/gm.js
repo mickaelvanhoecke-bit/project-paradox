@@ -3,6 +3,57 @@
    ========================================================= */
 window.PP = window.PP || {};
 
+// Session controls are server-confirmed in live mode; do not optimistically
+// change phase/status or claim success when RLS/network rejects the update.
+PP.sessionControlSave = null;
+PP.sessionControlScope = function () {
+  const s=PP.state,session=s.activeSession;
+  if(!session?.id || s.profile?.role!=="gm" || !(s.mode==="demo-gm" || (s.mode==="live" && s.user?.id)))return null;
+  return {sessionId:session.id,mode:s.mode,route:PP.authRouteVersion,userId:s.user?.id||null};
+};
+PP.sessionControlMatches = (a,b) => !!a&&!!b&&a.sessionId===b.sessionId&&a.mode===b.mode&&a.route===b.route&&a.userId===b.userId;
+PP.renderSessionControls = function () {
+  const session=PP.state.activeSession,scope=PP.sessionControlScope();
+  const pending=PP.sessionControlMatches(PP.sessionControlSave,scope);
+  const disabled=!scope||pending;
+  document.querySelectorAll("#gm-phase-pills .phase-btn").forEach(btn=>{
+    btn.classList.toggle("active",Number(btn.dataset.phase)===Number(session?.current_phase||1));
+    btn.disabled=disabled;
+  });
+  const pills=document.getElementById("gm-phase-pills");if(pills)pills.setAttribute("aria-busy",String(pending));
+  const select=document.getElementById("gm-status-select");
+  if(select){if(session)select.value=session.status||"running";select.disabled=disabled;select.setAttribute("aria-busy",String(pending));}
+};
+PP.changeSessionControl = async function (field,value) {
+  const scope=PP.sessionControlScope();
+  const valid=field==="current_phase" ? Number.isInteger(value)&&value>=1&&value<=4 : field==="status"&&["draft","running","paused","finished"].includes(value);
+  if(!scope||!valid||PP.sessionControlMatches(PP.sessionControlSave,scope)){PP.renderSessionControls();return false;}
+  const current=()=>PP.sessionControlMatches(scope,PP.sessionControlScope());
+  if(PP.state.activeSession[field]===value){PP.renderSessionControls();return true;}
+  const request={...scope};PP.sessionControlSave=request;PP.renderSessionControls();
+  const name=field==="current_phase"?"Phase":"Statut";
+  let confirmed=false;
+  try{
+    if(scope.mode==="live"){
+      const {data,error}=await PP.state.supabase.from("sessions").update({[field]:value}).eq("id",scope.sessionId).select("id,current_phase,status").single();
+      if(error||data?.id!==scope.sessionId||data?.[field]!==value)throw Error(error?.message||"Modification non confirmée par le serveur.");
+    }
+    if(!current())return false;
+    PP.state.activeSession[field]=value;
+    confirmed=true;PP.renderGM();
+    PP.showToast(field==="current_phase"?`Passage en Phase ${value}`:`Statut session : ${value}`,"info");
+    // Refresh only after the write was independently confirmed. A refresh outage
+    // is not a failure of the original write, which has already succeeded.
+    if(scope.mode==="live")try{await PP.refreshAllData();}catch{if(current())PP.showToast(`${name} enregistré(e), actualisation momentanément indisponible.`,"info");}
+    return true;
+  }catch(error){
+    if(current()){PP.renderSessionControls();PP.showToast(confirmed?`${name} confirmé(e), actualisation momentanément indisponible.`:`${name} non enregistré(e) : ${error?.message||"écriture non confirmée"}. Réessayez.`,confirmed?"info":"error");}
+    return confirmed;
+  }finally{
+    if(PP.sessionControlSave===request){PP.sessionControlSave=null;PP.renderSessionControls();}
+  }
+};
+
 PP.renderGM = function () {
   if(PP.state.mode==="live" && PP.state.profile?.role!=="gm")return;
   const session = PP.state.activeSession;
@@ -19,15 +70,7 @@ PP.renderGM = function () {
   }
 
   // 2. Phase & Statut
-  const currentPhase = session ? Number(session.current_phase || 1) : 1;
-  document.querySelectorAll("#gm-phase-pills .phase-btn").forEach((btn) => {
-    btn.classList.toggle("active", Number(btn.dataset.phase) === currentPhase);
-  });
-
-  const statusSelect = document.getElementById("gm-status-select");
-  if (statusSelect && session) {
-    statusSelect.value = session.status || "running";
-  }
+  PP.renderSessionControls();
 
   // 3. Bouton Verrouillage Strict
   const lockBtn = document.getElementById("gm-strict-lock-btn");
@@ -77,6 +120,7 @@ PP.renderGM = function () {
   // 9. Audit
   PP.renderGMAudit();
   PP.adminRender?.();
+  PP.notificationOnRender?.();
   PP.messagesEnsureSync?.();
 };
 
@@ -750,6 +794,7 @@ PP.exportDebriefingPDF = function (internal = false) {
         return `<li style="margin-bottom:8px;"><strong>[${PP.formatTime(o.created_at)} • ${t ? PP.escapeHtml(t.name) : "Session"}]</strong> ${PP.escapeHtml(o.content)}</li>`;
       }).join("")}
     </ul>
+    ${PP.vigie?.debriefHtml(session,teams,observations) || ""}
   `;
 
   window.print();
@@ -781,38 +826,11 @@ PP.bindGMEvents = function () {
     sessSelect.addEventListener("change", (e) => PP.switchActiveSession(e.target.value));
   }
 
-  document.querySelectorAll("#gm-phase-pills .phase-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const phase = Number(btn.dataset.phase);
-      if (!PP.state.activeSession) return;
-      PP.state.activeSession.current_phase = phase;
-      PP.renderGM();
-      if (PP.state.mode === "live") {
-        await PP.state.supabase
-          .from("sessions")
-          .update({ current_phase: phase })
-          .eq("id", PP.state.activeSession.id);
-      }
-      PP.showToast(`Passage en Phase ${phase}`, "info");
-    });
+  document.querySelectorAll("#gm-phase-pills .phase-btn").forEach(btn=>{
+    btn.addEventListener("click",()=>PP.changeSessionControl("current_phase",Number(btn.dataset.phase)));
   });
-
-  const statusSelect = document.getElementById("gm-status-select");
-  if (statusSelect) {
-    statusSelect.addEventListener("change", async (e) => {
-      const status = e.target.value;
-      if (!PP.state.activeSession) return;
-      PP.state.activeSession.status = status;
-      PP.renderGM();
-      if (PP.state.mode === "live") {
-        await PP.state.supabase
-          .from("sessions")
-          .update({ status })
-          .eq("id", PP.state.activeSession.id);
-      }
-      PP.showToast(`Statut session : ${status}`, "info");
-    });
-  }
+  const statusSelect=document.getElementById("gm-status-select");
+  statusSelect?.addEventListener("change",e=>PP.changeSessionControl("status",e.target.value));
 
   for(const action of ["toggle","minus","plus","reset"]){
     document.getElementById("gm-timer-"+action).addEventListener("click",()=>PP.changeTimer(action));

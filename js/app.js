@@ -116,6 +116,9 @@ PP.changeTimer = async function (change) {
 };
 
 PP.clearSessionViews = function(){
+  PP.notificationReset?.();
+  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
+  PP.vigie?.reset();
   PP.messageReset?.();
   PP.adminClearCredentials?.();
   document.getElementById("team-view")?.classList.remove("candide-mode");
@@ -150,7 +153,7 @@ PP.refreshAllData = function () {
       flight.again = false;
       await PP.refreshLiveSnapshot(current, flight);
     } while (flight.again && current());
-  })().finally(() => { if (PP.refreshFlight === flight) PP.refreshFlight = null; });
+  })().catch(error=>{if(current())PP.notificationReset?.();throw error;}).finally(() => { if (PP.refreshFlight === flight) PP.refreshFlight = null; });
   return flight.promise;
 };
 
@@ -176,6 +179,7 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
     if(role!=="candide"){PP.restrictCurrentAccess();return;}
   }
 
+  const priorNotificationSessionId = PP.state.activeSession?.id || null;
   if (sessions && sessions.length > 0) {
     PP.state.sessions = sessions;
     if (!PP.state.activeSession || !sessions.some((s) => s.id === PP.state.activeSession.id)) {
@@ -186,8 +190,10 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   }
 
   const activeSess = PP.state.activeSession;
+  if (priorNotificationSessionId !== (activeSess?.id || null)) PP.notificationReset?.();
   flight.sessionId = activeSess?.id || null;
   if (!activeSess || !sessions?.length) {
+    PP.notificationReset?.();
     Object.assign(PP.state,{sessions:[],activeSession:null,teams:[],paradoxes:[],observations:[],auditLogs:[],accessRules:[],timerRunning:false,strictLock:false});
     if (!document.getElementById("gm-view").classList.contains("hidden")) PP.renderGM();
     if (!document.getElementById("team-view").classList.contains("hidden")) PP.renderTeam();
@@ -245,6 +251,7 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   if (!document.getElementById("team-view").classList.contains("hidden")) {
     PP.renderTeam();
   }
+  PP.notificationObserveSnapshot?.();
 };
 
 PP.startRealtimeAndPolling = function () {
@@ -358,9 +365,13 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
     PP.state.selectedTeamId=effectiveTeamId;
     PP.renderTeam();
   }
+  PP.notificationObserveSnapshot?.();
 };
 
 PP.enterDemoMode = function (role) {
+  PP.notificationReset?.();
+  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
+  PP.vigie?.reset();
   PP.messageReset?.();
   ++PP.authRouteVersion;
   PP.adminClearCredentials?.();
@@ -441,6 +452,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const routeVersion = ++PP.authRouteVersion;
       const wasLive = PP.state.mode === "live";
       PP.state.mode = "login";
+      PP.notificationReset?.();
+      PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
       PP.stopLiveSync();
       if (wasLive && sb) {
         await sb.auth.signOut();
@@ -463,6 +476,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     loginErr.classList.add("hidden");
     loginBtn.disabled = true;
     const routeVersion = ++PP.authRouteVersion;
+    PP.notificationReset?.();
+    PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
 
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;

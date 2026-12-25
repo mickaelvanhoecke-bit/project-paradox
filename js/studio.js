@@ -54,6 +54,7 @@ PP.saveCrisisCards = function (cards) {
 };
 
 PP.renderStudio = function () {
+  PP.scenarioStudioRefresh?.();
   PP.renderStudioSessions();
   PP.renderStudioCards();
   PP.syncCardPresetDropdown();
@@ -156,6 +157,7 @@ PP.saveDemoSession = function () {
 PP.switchActiveSession = async function (sessionId) {
   const found=PP.state.sessions.find(s=>s.id===sessionId);if(!found)return;
   if(PP.state.activeSession?.id===sessionId)return;
+  PP.notificationReset?.();
   PP.adminClearCredentials?.();
   if(PP.state.mode!=="live"){
     PP.saveDemoSession();PP.state.activeSession=found;

@@ -1,0 +1,129 @@
+/* Centre de notifications autonome, Liquid Glass. Périmètre strict .pp-notifications. */
+.pp-notifications {
+  --ppn-text:#16304c; --ppn-muted:#4c6278; --ppn-edge:rgba(255,255,255,.82);
+  --ppn-glass:rgba(245,250,255,.97); --ppn-blue:#125ca8; --ppn-surface:rgba(255,255,255,.70);
+  --ppn-border:rgba(100,140,175,.22); --ppn-focus:#196dc1;
+  box-sizing:border-box; color:var(--ppn-text); position:relative; flex:none; margin-inline-start:auto;
+  font-family:inherit; font-size:14px; line-height:1.45; color-scheme:light;
+}
+.pp-notifications *, .pp-notifications *::before, .pp-notifications *::after {box-sizing:border-box}
+.pp-notifications [hidden] {display:none!important}
+.pp-notifications .ppn-sr {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.pp-notifications button,.pp-notifications select {font:inherit;cursor:pointer;color:var(--ppn-text);touch-action:manipulation}
+.pp-notifications button:focus-visible,.pp-notifications select:focus-visible {outline:3px solid var(--ppn-focus);outline-offset:3px}
+.pp-notifications button:disabled,.pp-notifications select:disabled {opacity:.55;cursor:not-allowed}
+.pp-notifications .ppn-bell {
+  width:46px;height:46px;padding:0;display:grid;place-items:center;position:relative;
+  border:1px solid var(--ppn-edge);border-radius:16px;background:var(--ppn-surface);
+  box-shadow:0 6px 20px rgba(38,70,114,.13),inset 0 1px 0 rgba(255,255,255,.85);
+}
+.pp-notifications .ppn-bell-icon {display:grid;place-items:center;line-height:1}
+.pp-notifications .ppn-count {
+  min-width:22px;height:22px;padding:2px 5px;position:absolute;inset-block-start:-6px;inset-inline-end:-7px;
+  background:#b72c42;color:white;font-size:11px;font-weight:800;line-height:16px;text-align:center;border:1px solid white;border-radius:20px;
+}
+.pp-notifications .ppn-panel {
+  position:absolute;z-index:220;inset-block-start:calc(100% + 12px);inset-inline-end:0;
+  width:min(420px,calc(100vw - 28px));max-height:min(76vh,610px);max-height:min(76dvh,610px);
+  display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;
+  border:1px solid var(--ppn-edge);border-radius:24px;padding:16px;
+  background:var(--ppn-glass);box-shadow:0 24px 64px rgba(25,49,89,.20),inset 0 1px 0 white;
+  text-align:start;
+}
+@supports (backdrop-filter:blur(16px)) or (-webkit-backdrop-filter:blur(16px)) {
+  .pp-notifications .ppn-panel {background:rgba(242,248,255,.88);backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%)}
+}
+.pp-notifications .ppn-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.pp-notifications .ppn-title-wrap {min-width:0}
+.pp-notifications .ppn-title {margin:0;color:var(--ppn-text);font-size:19px;font-weight:800;line-height:1.3}
+.pp-notifications .ppn-subtitle {margin:4px 0 0;font-size:12px;color:var(--ppn-muted)}
+.pp-notifications .ppn-icon-button {
+  flex:none;min-width:44px;min-height:44px;display:grid;place-items:center;padding:0;border:1px solid transparent;
+  background:transparent;border-radius:13px;font-size:21px;font-weight:700;line-height:1;
+}
+.pp-notifications .ppn-icon-button:hover {background:var(--ppn-surface);border-color:var(--ppn-border)}
+.pp-notifications .ppn-actions {display:flex;flex-wrap:wrap;gap:6px;margin-block:12px 10px}
+.pp-notifications .ppn-action {
+  min-height:44px;padding:8px 11px;border:1px solid var(--ppn-border);border-radius:13px;
+  background:var(--ppn-surface);color:var(--ppn-blue);font-size:12px;font-weight:700
+}
+.pp-notifications .ppn-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-block-end:10px}
+.pp-notifications .ppn-field {display:flex;flex-direction:column;gap:4px;min-width:0}
+.pp-notifications .ppn-label {font-size:11px;color:var(--ppn-muted);font-weight:750}
+.pp-notifications .ppn-select {
+  display:block;min-width:0;width:100%;min-height:44px;padding:8px 8px;border:1px solid var(--ppn-border);
+  border-radius:12px;background:var(--ppn-surface);font-size:16px;
+}
+.pp-notifications .ppn-list {display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.pp-notifications .ppn-item {
+  display:grid;grid-template-columns:34px minmax(0,1fr) 44px;gap:9px;align-items:start;
+  padding:12px 7px 12px 10px;overflow:hidden;background:var(--ppn-surface);border:1px solid var(--ppn-border);border-radius:17px
+}
+.pp-notifications .ppn-unread {border-inline-start:4px solid #166dc0;padding-inline-start:7px;background:rgba(255,255,255,.93)}
+.pp-notifications .ppn-symbol {
+  width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:18px;font-weight:800;color:#13559e;background:#dcecff
+}
+.pp-notifications .ppn-symbol-crise {background:#ffe5e5;color:#963330}
+.pp-notifications .ppn-symbol-decision {background:#d9f3e7;color:#146942}
+.pp-notifications .ppn-symbol-phase {background:#e8e4ff;color:#5143a4}
+.pp-notifications .ppn-content {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.pp-notifications .ppn-meta {display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:10px;line-height:1.3}
+.pp-notifications .ppn-kind,.pp-notifications .ppn-demo-label,.pp-notifications .ppn-new {background:#e5edf6;color:#304e6c;padding:3px 6px;border-radius:6px;font-weight:750}
+.pp-notifications .ppn-demo-label {background:#fff1d8;color:#7e4f09}
+.pp-notifications .ppn-new {background:#dbeaff;color:#164e90}
+.pp-notifications .ppn-item-title {font-size:14px;font-weight:800;margin:7px 0 4px;line-height:1.35;color:var(--ppn-text)}
+.pp-notifications .ppn-body {font-size:13px;margin:0;line-height:1.5;color:var(--ppn-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.pp-notifications .ppn-time {display:block;margin-block-start:8px;font-size:11px;color:var(--ppn-muted)}
+.pp-notifications .ppn-item-actions {display:grid;gap:0}
+.pp-notifications .ppn-item-actions .ppn-icon-button {font-size:19px}
+.pp-notifications .ppn-empty {margin:10px 0;padding:20px 10px;background:var(--ppn-surface);border-radius:14px;text-align:center;color:var(--ppn-muted)}
+.pp-notifications .ppn-settings {border-top:1px solid var(--ppn-border);margin-top:13px;padding-top:12px}
+.pp-notifications .ppn-system {
+  min-height:44px;width:100%;padding:8px 12px;border:1px solid var(--ppn-border);border-radius:12px;
+  background:var(--ppn-surface);font-size:12px;font-weight:750;color:var(--ppn-blue)
+}
+.pp-notifications .ppn-help {font-size:11px;color:var(--ppn-muted);margin:7px 0 0;overflow-wrap:anywhere}
+@media (max-width:560px) {
+  .pp-notifications .ppn-panel {
+    position:fixed;inset-inline-start:max(10px,env(safe-area-inset-left));inset-inline-end:max(10px,env(safe-area-inset-right));
+    inset-block-start:auto;inset-block-end:max(10px,env(safe-area-inset-bottom));width:auto;
+    max-height:80vh;max-height:min(80dvh,650px);padding:14px;border-radius:22px
+  }
+  .pp-notifications .ppn-bell {width:44px;height:44px;border-radius:14px}
+}
+@media (prefers-reduced-motion:reduce) {.pp-notifications * {animation:none!important;transition:none!important}}
+@media (prefers-contrast:more) {
+  .pp-notifications .ppn-panel {background:#fff;border:2px solid #16304c}
+  .pp-notifications .ppn-item {border:1px solid #16304c}
+}
+
+/* Candidate Project Paradox : cloche flottante, ne modifie pas les barres déjà sensibles
+   aux petits écrans ; au-dessous des drawers, modales et notifications toast. */
+.pp-notification-host {
+  position:fixed; z-index:850; right:calc(14px + env(safe-area-inset-right,0px));
+  bottom:calc(14px + env(safe-area-inset-bottom,0px));
+}
+.pp-notification-host[hidden] {display:none!important}
+.pp-notification-host .ppn-panel {
+  inset-block-start:auto; inset-block-end:calc(100% + 10px);
+  inset-inline-end:0; max-width:calc(100vw - 28px);
+}
+.pp-notification-host .ppn-bell {width:50px;height:50px;color:#16304c;background:rgba(248,251,255,.98)}
+@media (max-width:560px) {
+  .pp-notification-host .ppn-panel {
+    inset-block-end:calc(max(10px,env(safe-area-inset-bottom)) + 61px);
+    inset-inline-start:max(10px,env(safe-area-inset-left));
+    inset-inline-end:max(10px,env(safe-area-inset-right));
+    max-width:none; max-height:72vh;max-height:min(72dvh,610px);
+  }
+  .pp-notification-host .ppn-bell {width:48px;height:48px}
+}
+body.dark-mode .pp-notification-host .pp-notifications {
+  --ppn-text:#e3eefa;--ppn-muted:#b2c3d6;--ppn-edge:rgba(151,178,203,.35);
+  --ppn-glass:#152b41;--ppn-surface:#20384e;--ppn-blue:#a8d4ff;--ppn-border:rgba(180,205,224,.26);--ppn-focus:#86c5ff;
+  color-scheme:dark;
+}
+body.dark-mode .pp-notification-host .ppn-panel {background:#152b41}
+body.dark-mode .pp-notification-host .ppn-bell {color:#ebf4ff;background:#20384e}
+body.dark-mode .pp-notification-host .ppn-unread {background:#203e58}
+@media print {.pp-notification-host{display:none!important}}

@@ -6,6 +6,8 @@ window.PP = window.PP || {};
 PP.CONFIG = {
   SUPABASE_URL: "https://ssysfpwhojzklzpbdxfl.supabase.co",
   SUPABASE_KEY: "sb_publishable_oMRfyK7yRvkUfHeKOQgX1w_1Hx5tIi4",
+  // Enable only after migration is deployed and verified in the target environment.
+  PERSISTENT_NOTIFICATIONS: false,
   POLL_INTERVAL_MS: 4000
 };
 

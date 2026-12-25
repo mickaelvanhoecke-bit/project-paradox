@@ -61,7 +61,7 @@ PP.messageDemoRows=(team)=>{
 };
 // A stable cursor is scoped to the current team, with UUID tie-breaking.
 PP.messagePageSize=100;
-PP.messageFields="id,author_id,author_name,author_role,body,created_at";
+PP.messageFields="id,team_id,author_id,author_name,author_role,body,created_at";
 PP.messageMerge=(...groups)=>{
  const rows=new Map();for(const list of groups)for(const row of list)rows.set(row.id,row);
  const fraction=value=>(String(value).match(/\.(\d+)(?:Z|[+-])/i)?.[1]||"").padEnd(6,"0");
@@ -94,7 +94,7 @@ PP.messageLoad=()=>{
   do {
    m.pending=false;const status=document.getElementById(m.view+"-message-status");
    try{
-    if(PP.state.mode!=="live"){if(PP.messageRuntime!==m)return;m.rows=PP.messageMerge(PP.messageDemoRows(m.team));m.hasOlder=false;}
+    if(PP.state.mode!=="live"){if(PP.messageRuntime!==m)return;m.rows=PP.messageMerge(PP.messageDemoRows(m.team));m.hasOlder=false;PP.notificationObserveMessages?.(m,m.rows);}
     else{
       const {data,error}=await PP.messagePageQuery(m);
       if(PP.messageRuntime!==m)return;
@@ -102,7 +102,7 @@ PP.messageLoad=()=>{
       const recent=PP.messageMerge(data||[]), knownIds=new Set(m.rows.map(row=>row.id));
       if(!recent.length){
         // RLS may return no rows after an access suspension; discard cached history.
-        m.rows=[];m.hasOlder=false;m.historyEpoch++;
+        m.rows=[];m.hasOlder=false;m.historyEpoch++;PP.notificationMessageUnavailable?.(m);
       }else if(!m.rows.length||!recent.some(row=>knownIds.has(row.id))){
         // No overlap (e.g. >100 new messages): restart from the latest contiguous window.
         m.rows=recent;m.hasOlder=recent.length===PP.messagePageSize;m.historyEpoch++;
@@ -110,10 +110,12 @@ PP.messageLoad=()=>{
         m.rows=PP.messageMerge(m.rows,recent);
         if(recent.length<PP.messagePageSize){m.rows=recent;m.hasOlder=false;m.historyEpoch++;}
       }
+      // Only a freshly fetched recent page, never historical pagination or raw Realtime payload.
+      PP.notificationObserveMessages?.(m,recent);
     }
     if(PP.messageRuntime!==m)return;
     PP.messageRender(m,m.rows);PP.messageSetStatus(m);
-   }catch(error){if(PP.messageRuntime===m){m.rows=[];m.hasOlder=false;m.historyEpoch++;PP.messageRender(m,[]);PP.messageUpdateOlder(m);status.textContent=error.message;}}
+   }catch(error){if(PP.messageRuntime===m){m.rows=[];m.hasOlder=false;m.historyEpoch++;PP.notificationMessageUnavailable?.(m);PP.messageRender(m,[]);PP.messageUpdateOlder(m);status.textContent=error.message;}}
   }while(m.pending&&PP.messageRuntime===m);
  })().finally(()=>{m.loading=false;});
  return m.promise;
@@ -136,7 +138,7 @@ PP.messagesEnsureSync=()=>{
  const ctx=PP.messageContext();
  if(!ctx){PP.messageStop();return;}
  if(PP.messageRuntime?.key===ctx.key)return;
- PP.messageStop();const m={...ctx,loading:false,pending:false,sending:false,signature:null,channel:null,poll:null,rows:[],hasOlder:false,loadingOlder:false,historyEpoch:0};PP.messageRuntime=m;
+ PP.messageStop();const m={...ctx,loading:false,pending:false,sending:false,signature:null,channel:null,poll:null,rows:[],hasOlder:false,loadingOlder:false,historyEpoch:0};PP.messageRuntime=m;PP.notificationMessageThreadChanged?.(m);
  const title=document.getElementById(m.view+"-message-title"),status=document.getElementById(m.view+"-message-status"),list=document.getElementById(m.view+"-message-list"),input=document.getElementById(m.view+"-message-input"),send=document.getElementById(m.view+"-message-send");
  title.textContent=m.team?"Discussion · "+m.team.name:"Aucune équipe sélectionnée";
  list.replaceChildren();PP.messageUpdateOlder(m);input.value=PP.messageDrafts.get(m.key)||"";input.disabled=send.disabled=!m.team;

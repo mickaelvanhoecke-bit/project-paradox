@@ -91,6 +91,8 @@ PP.renderTeam = function () {
   view.querySelectorAll(".tab-panel").forEach(e=>e.classList.toggle("no-team-data",candide&&!teams.length));
 
   const team = teams.find((t) => t.id === PP.state.selectedTeamId) || teams[0];
+  PP.scenarioProjectionRefresh?.();
+  PP.vigie?.onTeamRender();
 
   // Topbar infos
   const sub = document.getElementById("team-session-subtitle");
@@ -135,7 +137,7 @@ PP.renderTeam = function () {
     submitArbBtn.disabled = lockState.locked;
   }
 
-  if (!team) { PP.messagesEnsureSync?.(); return; }
+  if (!team) { PP.notificationOnRender?.(); PP.messagesEnsureSync?.(); return; }
 
   // Carte Hero & Badge Santé Corrigé
   document.getElementById("team-hero-name").textContent = team.name;
@@ -206,6 +208,7 @@ PP.renderTeam = function () {
   );
   PP.renderTeamArbitragesAndFeedback(teamObs, team.id);
   PP.renderTeamFeed(PP.dedupeIAObservations(teamObs));
+  PP.notificationOnRender?.();
   PP.messagesEnsureSync?.();
 };
 
@@ -372,6 +375,7 @@ PP.prefillComplement = function (arbId) {
   const titleInput = document.getElementById("arb-title-input");
   titleInput.value = "Complément chiffré";
   PP.state.teamFormDraft.title = titleInput.value;
+  PP.vigie?.clearResult();
   document.getElementById("arb-justification-input").focus();
 };
 
@@ -398,6 +402,7 @@ PP.renderTeamFeed = function (teamObs) {
 };
 
 PP.bindTeamEvents = function () {
+  PP.vigie?.bind();
   // Onglets Équipe
   document.querySelectorAll("#team-nav-tabs .nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
