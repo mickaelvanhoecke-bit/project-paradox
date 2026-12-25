@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.15",
+    "jsdom": "26.1.0"
+  },
+  "scripts": {
+    "test": "node --test tests/regressions.cjs && node tests/atomic-arbitrage.cjs && node tests/critical-ui.cjs"
+  }
+}

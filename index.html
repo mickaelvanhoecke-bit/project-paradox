@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project Paradox" />
   <meta name="theme-color" content="#0b1020" />
-  <link rel="stylesheet" href="css/style.css?v=10" />
-  <link rel="stylesheet" href="css/liquid-glass.css?v=20261224-41" />
+  <link rel="stylesheet" href="css/style.css?v=20261225-fix1" />
+  <link rel="stylesheet" href="css/liquid-glass.css?v=20261225-fix1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="light-mode">
@@ -191,7 +191,7 @@
 
       <div class="topbar-right">
         <button type="button" id="btn-export-pdf" class="btn btn-glass btn-sm">
-          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing PDF</span>
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing partageable</span>
         </button>
         <button type="button" id="btn-switch-to-team" class="btn btn-primary btn-sm">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span class="glass-label">Aperçu équipe</span>
@@ -244,6 +244,7 @@
         <button type="button" class="btn btn-glass btn-sm btn-full drawer-proxy-btn" data-proxy-click="#btn-export-pdf">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing PDF</span>
         </button>
+        <button type="button" id="btn-export-internal-pdf" class="btn btn-glass btn-sm btn-full">Rapport PDF interne (confidentiel)</button>
         <button type="button" class="btn btn-primary btn-sm btn-full drawer-proxy-btn" data-proxy-click="#btn-switch-to-team">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span class="glass-label">Aperçu équipe</span>
         </button>
@@ -547,9 +548,13 @@
                   <option value="2">2 équipes</option>
                   <option value="3">3 équipes</option>
                   <option value="4" selected>4 équipes</option>
+                  <option value="5">5 équipes</option>
                   <option value="6">6 équipes</option>
+                  <option value="7">7 équipes</option>
                   <option value="8">8 équipes</option>
+                  <option value="9">9 équipes</option>
                   <option value="10">10 équipes</option>
+                  <option value="11">11 équipes</option>
                   <option value="12">12 équipes</option>
                 </select>
               </div>
@@ -1014,14 +1019,14 @@
   <div id="pdf-print-area" class="print-only"></div>
 
   <!-- Scripts Modulaires (ordre de chargement garanti) -->
-  <script src="js/config.js"></script>
-  <script src="js/admin.js?v=20261224-41"></script>
-  <script src="js/users.js?v=20261224-41"></script>
-  <script src="js/messages.js?v=20261224-41"></script>
-  <script src="js/studio.js?v=20261224-41"></script>
-  <script src="js/gm.js?v=20261224-41"></script>
-  <script src="js/equipe.js?v=20261224-41"></script>
-  <script src="js/app.js?v=20261224-41"></script>
+  <script src="js/config.js?v=20261225-fix1"></script>
+  <script src="js/admin.js?v=20261225-fix1"></script>
+  <script src="js/users.js?v=20261225-fix1"></script>
+  <script src="js/messages.js?v=20261225-fix1"></script>
+  <script src="js/studio.js?v=20261225-fix1"></script>
+  <script src="js/gm.js?v=20261225-fix1"></script>
+  <script src="js/equipe.js?v=20261225-fix1"></script>
+  <script src="js/app.js?v=20261225-fix1"></script>
   <!-- Gestion autonome du menu latéral (Tablette & Smartphone) -->
   <script>
     (function () {

@@ -231,10 +231,7 @@ PP.renderGMInbox = function (observations, teams) {
       !String(o.content || "").startsWith("Alerte IA")
   );
 
-  const pendingArbs = arbitrages.filter((arb) => {
-    const shortRef = String(arb.id).slice(0, 8);
-    return !feedbacks.some((fb) => String(fb.content || "").includes(`Réf:${shortRef}`) && String(fb.content || "").includes("VALIDÉ"));
-  });
+  const pendingArbs = arbitrages.filter(arb => !feedbacks.some(fb => PP.feedbackMatches(fb,arb) && PP.feedbackValidated(fb)));
 
   const pendingBadge = document.getElementById("gm-pending-arb-count");
   if (pendingBadge) {
@@ -255,9 +252,8 @@ PP.renderGMInbox = function (observations, teams) {
       arbContainer.innerHTML = arbitrages.map((arb) => {
         const team = teams.find((t) => t.id === arb.team_id);
         const teamName = team ? team.name : "Équipe";
-        const shortRef = String(arb.id).slice(0, 8);
-        const relatedFeedbacks = feedbacks.filter((fb) => String(fb.content || "").includes(`Réf:${shortRef}`));
-        const isValidated = relatedFeedbacks.some((fb) => String(fb.content || "").includes("VALIDÉ"));
+        const relatedFeedbacks = feedbacks.filter(fb => PP.feedbackMatches(fb,arb));
+        const isValidated = relatedFeedbacks.some(PP.feedbackValidated);
 
         return `
           <div class="item-card arb-card">
@@ -678,6 +674,8 @@ PP.openArbModal = function (arbId, mode) {
   const arb = PP.state.observations.find((o) => o.id === arbId);
   if (!arb) return;
   const team = PP.state.teams.find((t) => t.id === arb.team_id);
+  if (PP.state.observations.some(fb => PP.feedbackMatches(fb,arb) && PP.feedbackValidated(fb))) { PP.showToast("Arbitrage déjà validé.", "info"); return; }
+  PP.arbitrageReviewRequest = null;
 
   document.getElementById("modal-arb-id").value = arb.id;
   document.getElementById("modal-arb-team-id").value = arb.team_id || "";
@@ -700,16 +698,22 @@ PP.openArbModal = function (arbId, mode) {
   PP.openModal("modal-validate-arb");
 };
 
-PP.exportDebriefingPDF = function () {
+PP.exportDebriefingPDF = function (internal = false) {
+  if (PP.state.profile?.role !== "gm") return;
+  internal = internal === true;
   const session = PP.state.activeSession;
   const teams = PP.state.teams || [];
-  const observations = (PP.state.observations || []).filter((o) => !String(o.content || "").startsWith("[SYS_CONFIG]"));
+  const observations = (PP.state.observations || []).filter(o => {
+    if (o.session_id !== session?.id) return false;
+    const content = String(o.content || "");
+    return !content.startsWith("[SYS_CONFIG]") && (internal || content.startsWith("[ARBITRAGE") || content.startsWith("[FEEDBACK GM") || content.startsWith("[ANNONCE]"));
+  });
 
   const printArea = document.getElementById("pdf-print-area");
   if (!printArea) return;
 
   printArea.innerHTML = `
-    <h1 style="margin-bottom:4px;">Project Paradox — Fiche de Débriefing</h1>
+    <h1 style="margin-bottom:4px;">Project Paradox — ${internal ? "Rapport interne CONFIDENTIEL" : "Débriefing partageable"}</h1>
     <p style="color:#555; margin-bottom:20px;">Session : <strong>${PP.escapeHtml(session ? session.name : "")}</strong> • Phase ${session ? session.current_phase : 1}/4 • Édité le ${new Date().toLocaleDateString("fr-FR")}</p>
     <h2>1. Synthèse des Équipes</h2>
     <table border="1" cellspacing="0" cellpadding="8" style="width:100%; border-collapse:collapse; margin-bottom:22px; font-size:13px;">
@@ -739,7 +743,7 @@ PP.exportDebriefingPDF = function () {
         }).join("")}
       </tbody>
     </table>
-    <h2>2. Journal des Arbitrages, Feedbacks &amp; Observations</h2>
+    <h2>2. Journal des arbitrages et retours${internal ? " (avec notes internes)" : ""}</h2>
     <ul style="font-size:13px; line-height:1.5;">
       ${observations.map((o) => {
         const t = teams.find((x) => x.id === o.team_id);
@@ -810,29 +814,9 @@ PP.bindGMEvents = function () {
     });
   }
 
-  document.getElementById("gm-timer-toggle").addEventListener("click", async () => {
-    PP.state.timerRunning = !PP.state.timerRunning;
-    document.getElementById("gm-timer-toggle").textContent = PP.state.timerRunning ? "⏸" : "▶";
-    await PP.syncTimerToBackend();
-  });
-
-  document.getElementById("gm-timer-minus").addEventListener("click", async () => {
-    PP.state.timerSeconds = Math.max(0, PP.state.timerSeconds - 300);
-    PP.updateTimerUI();
-    await PP.syncTimerToBackend();
-  });
-
-  document.getElementById("gm-timer-plus").addEventListener("click", async () => {
-    PP.state.timerSeconds += 300;
-    PP.updateTimerUI();
-    await PP.syncTimerToBackend();
-  });
-
-  document.getElementById("gm-timer-reset").addEventListener("click", async () => {
-    PP.state.timerSeconds = 900;
-    PP.updateTimerUI();
-    await PP.syncTimerToBackend();
-  });
+  for(const action of ["toggle","minus","plus","reset"]){
+    document.getElementById("gm-timer-"+action).addEventListener("click",()=>PP.changeTimer(action));
+  }
 
   document.getElementById("gm-strict-lock-btn").addEventListener("click", async () => {
     PP.state.strictLock = !PP.state.strictLock;
@@ -853,7 +837,8 @@ PP.bindGMEvents = function () {
     );
   });
 
-  document.getElementById("btn-export-pdf").addEventListener("click", PP.exportDebriefingPDF);
+  document.getElementById("btn-export-pdf").addEventListener("click", () => PP.exportDebriefingPDF(false));
+  document.getElementById("btn-export-internal-pdf")?.addEventListener("click", () => { if (window.confirm("Rapport interne : inclut les notes confidentielles du Maître du Jeu. Ne pas transmettre aux étudiants. Continuer ?")) PP.exportDebriefingPDF(true); });
 
   document.getElementById("btn-switch-to-team").addEventListener("click", () => {
     PP.adminClearCredentials?.();
@@ -958,78 +943,57 @@ PP.bindGMEvents = function () {
 
   document.getElementById("form-modal-validate-arb").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (PP.arbitrageReviewBusy || PP.state.profile?.role !== "gm") return;
     const arbId = document.getElementById("modal-arb-id").value;
     const teamId = document.getElementById("modal-arb-team-id").value;
-    const mode = document.getElementById("modal-arb-mode").value;
-    const msg = document.getElementById("imp-feedback-msg").value.trim();
-    const arb = PP.state.observations.find((o) => o.id === arbId);
-    if (!arb || !PP.state.activeSession) return;
-
-    const shortRef = String(arb.id).slice(0, 8);
-    const tag = mode === "validate" ? "[FEEDBACK GM • VALIDÉ]" : "[FEEDBACK GM • COMPLÉMENT]";
-    const fullFeedback = `${tag} ${msg} (Réf:${shortRef})`;
-
-    if (mode === "validate" && teamId) {
-      const dBudget = Number(document.getElementById("imp-budget").value || 0);
-      const dCarbon = Number(document.getElementById("imp-carbon").value || 0);
-      const dCannib = Number(document.getElementById("imp-cannib").value || 0);
-      const closeParadox = document.getElementById("imp-close-paradox").checked;
-
-      const team = PP.state.teams.find((t) => t.id === teamId);
-      if (team && (dBudget !== 0 || dCarbon !== 0 || dCannib !== 0)) {
-        const updates = {
-          budget_current: Math.max(0, Number(team.budget_current || 0) + dBudget),
-          carbon_score: Math.max(0, Math.min(100, Number((Number(team.carbon_score || 0) + dCarbon).toFixed(1)))),
-          cannibalization_rate: Math.max(0, Math.min(100, Number((Number(team.cannibalization_rate || 0) + dCannib).toFixed(1))))
-        };
-        if (PP.state.mode === "live") {
-          await PP.state.supabase.from("teams").update(updates).eq("id", teamId);
-        } else {
-          Object.assign(team, updates);
-        }
-      }
-
-      if (closeParadox) {
-        const matchCrise = String(arb.content || "").match(/\(Crise\s*:\s*([^)]+)\)/i);
-        if (matchCrise && matchCrise[1]) {
-          const crisisTitle = matchCrise[1].trim().toLowerCase();
-          const pMatch = PP.state.paradoxes.find(
-            (p) => p.team_id === teamId && p.status === "open" && p.title.toLowerCase() === crisisTitle
-          );
-          if (pMatch) {
-            if (PP.state.mode === "live") {
-              await PP.state.supabase.from("paradoxes").update({ status: "resolved" }).eq("id", pMatch.id);
-            } else {
-              pMatch.status = "resolved";
-            }
-          }
-        }
-      }
+    const validate = document.getElementById("modal-arb-mode").value === "validate";
+    const message = document.getElementById("imp-feedback-msg").value.trim();
+    const arb = PP.state.observations.find(o => o.id === arbId);
+    const session = PP.state.activeSession;
+    if (!arb || !session || arb.session_id !== session.id || arb.team_id !== teamId || !message) return;
+    if (PP.state.observations.some(fb => PP.feedbackMatches(fb,arb) && PP.feedbackValidated(fb))) {
+      PP.showToast("Arbitrage déjà validé.", "info"); return;
     }
-
-    if (PP.state.mode === "live") {
-      await PP.state.supabase.from("observations").insert({
-        session_id: PP.state.activeSession.id,
-        team_id: teamId || null,
-        author_id: PP.state.user ? PP.state.user.id : null,
-        category: "note",
-        content: fullFeedback
-      });
-      await PP.refreshAllData();
-    } else {
-      PP.state.observations.unshift({
-        id: "demo-fb-" + Date.now(),
-        session_id: PP.state.activeSession.id,
-        team_id: teamId || null,
-        category: "note",
-        content: fullFeedback,
-        created_at: new Date().toISOString()
-      });
-      PP.renderGM();
+    const dBudget = validate ? Number(document.getElementById("imp-budget").value || 0) : 0;
+    const dCarbon = validate ? Number(document.getElementById("imp-carbon").value || 0) : 0;
+    const dCannib = validate ? Number(document.getElementById("imp-cannib").value || 0) : 0;
+    const close = validate && document.getElementById("imp-close-paradox").checked;
+    if (![dBudget,dCarbon,dCannib].every(Number.isFinite) || Math.abs(dBudget)>100000000 || Math.abs(dCarbon)>100 || Math.abs(dCannib)>100) {
+      PP.showToast("Impacts invalides.", "error"); return;
     }
-
-    PP.closeAllModals();
-    PP.showToast("Retour envoyé en direct à l'équipe !", "success");
+    const args = {p_arbitrage:arbId,p_session:session.id,p_team:teamId,p_validate:validate,p_message:message,p_budget:dBudget,p_carbon:dCarbon,p_cannib:dCannib,p_close:close};
+    const signature=JSON.stringify(args);
+    if(PP.arbitrageReviewRequest?.signature!==signature)PP.arbitrageReviewRequest={signature,id:crypto.randomUUID()};
+    args.p_request=PP.arbitrageReviewRequest.id;
+    const mode=PP.state.mode,route=PP.authRouteVersion;
+    const current=()=>PP.state.mode===mode && PP.authRouteVersion===route && PP.state.activeSession?.id===session.id;
+    const button=e.target.querySelector('button[type="submit"]');
+    PP.arbitrageReviewBusy=true;if(button)button.disabled=true;
+    try {
+      if(mode==="live"){
+        const {data,error}=await PP.state.supabase.rpc("pp_review_arbitrage",args);
+        if(error || !["recorded","already_recorded","already_validated"].includes(data))throw Error(error?.message||"Réponse serveur non confirmée.");
+        if(!current())return;
+        if(data==="already_validated")PP.showToast("Arbitrage déjà validé : aucun impact supplémentaire.","info");
+        else PP.showToast("Retour confirmé par le serveur !","success");
+        PP.closeAllModals();PP.arbitrageReviewRequest=null;
+        try{await PP.refreshAllData();}catch{if(current())PP.showToast("Retour enregistré, actualisation momentanément indisponible.","info");}
+      } else {
+        const team=PP.state.teams.find(t=>t.id===teamId);
+        if(!team)throw Error("Équipe introuvable.");
+        const match=String(arb.content||"").match(/\(Crise\s*:\s*([^)]+)\)$/i);
+        const crises=close&&match?PP.state.paradoxes.filter(p=>p.team_id===teamId&&p.session_id===session.id&&p.status==="open"&&p.title.trim().toLowerCase()===match[1].trim().toLowerCase()):[];
+        if(crises.length>1)throw Error("Plusieurs crises de même titre.");
+        if(validate){
+          Object.assign(team,{budget_current:Math.max(0,Number(team.budget_current||0)+dBudget),carbon_score:Math.max(0,Math.min(100,Number((Number(team.carbon_score||0)+dCarbon).toFixed(1)))),cannibalization_rate:Math.max(0,Math.min(100,Number((Number(team.cannibalization_rate||0)+dCannib).toFixed(1))))});
+          if(crises.length===1)crises[0].status="resolved";
+        }
+        PP.state.observations.unshift({id:args.p_request,session_id:session.id,team_id:teamId,category:"note",content:`[FEEDBACK GM • ${validate?"VALIDÉ":"COMPLÉMENT"}] ${message} (Réf:${arbId})`,validated_arbitrage_id:validate?arbId:null,created_at:new Date().toISOString()});
+        PP.renderGM();PP.closeAllModals();PP.arbitrageReviewRequest=null;PP.showToast("Retour enregistré dans la démo.","success");
+      }
+    } catch(error) {
+      if(current())PP.showToast("Retour non confirmé : "+error.message+" — réessayez, les impacts ne seront pas doublés.","error");
+    } finally {PP.arbitrageReviewBusy=false;if(button)button.disabled=false;}
   });
 
   document.getElementById("btn-refresh-audit").addEventListener("click", () => PP.refreshAllData());

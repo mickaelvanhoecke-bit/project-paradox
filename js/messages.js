@@ -111,8 +111,14 @@ PP.messageSend=async e=>{
    }else{
      const role=PP.messageRole();PP.messageDemoRows(m.team).push({id:"demo-"+Date.now(),author_id:"demo-"+role,author_role:role,author_name:role==="team"?m.team.name:PP.state.profile?.display_name||role,body,created_at:new Date().toISOString()});
    }
-   if(PP.messageRuntime!==m)return;
-   input.value="";PP.messageDrafts.delete(m.key);await PP.messageLoad();
+   // The sent text may only be removed if the same draft still exists.
+   const active=PP.messageRuntime;
+   if(active?.key===m.key){
+     const currentInput=document.getElementById(active.view+"-message-input");
+     if(currentInput.value.trim()===body){currentInput.value="";PP.messageDrafts.delete(m.key);}
+     else PP.messageDrafts.set(m.key,currentInput.value);
+     await PP.messageLoad();
+   }else if(PP.messageDrafts.get(m.key)?.trim()===body)PP.messageDrafts.delete(m.key);
  }catch(error){if(PP.messageRuntime===m)status.textContent=error.message;}
  finally{m.sending=false;if(PP.messageRuntime===m)send.disabled=false;}
 };
