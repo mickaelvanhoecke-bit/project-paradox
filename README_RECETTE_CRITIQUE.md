@@ -26,4 +26,9 @@ Le dossier tests/fixtures reconstruit un schéma synthétique et les politiques 
 - Production : aucune migration ni publication.
 
 ## Recette à terminer
-Vrai navigateur Safari/iOS et Chrome, phase 4 jusqu'au PDF réel et WebSocket/charge 35 utilisateurs. Revoir la pagination du journal et des messages. Avant publication, sauvegarde du schéma et des données, contrôle de l'absence de session active, migration serveur puis déploiement frontend coordonné et test de fumée ; plan de retour arrière.
+Vrai navigateur Safari/iOS et Chrome, phase 4 jusqu'au PDF réel et WebSocket/charge 35 utilisateurs. Revoir la pagination du journal ; contrôler la pagination des messages dans un navigateur réel. Avant publication, sauvegarde du schéma et des données, contrôle de l'absence de session active, migration serveur puis déploiement frontend coordonné et test de fumée ; plan de retour arrière.
+
+## Complément : historique messagerie (25 décembre)
+- Pagination à curseur composé horodatage/UUID, limitée à l'équipe active. Chargement explicite des messages précédents, fusion sans doublon avec les nouvelles notifications, position de défilement préservée, cache vidé lors d'un accès révoqué ou d'une erreur.
+- 7 contrôles DOM supplémentaires, dont 250 messages et horodatages identiques, actualisation, retrait d'accès, changement de fil. PostgreSQL de validation : transaction fictive annulée, 250 messages récupérés en 3 pages et aucun doublon ni ligne de l'autre équipe. Ce test SQL vérifie la sémantique du curseur ; recette HTTP et navigateurs à compléter.
+- Les documents pédagogiques de référence restent hors du dépôt public. L'application doit permettre des tailles de promotion configurables, sans hypothèse sur le nombre d'équipes.

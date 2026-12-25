@@ -4,6 +4,6 @@
     "jsdom": "26.1.0"
   },
   "scripts": {
-    "test": "node --test tests/regressions.cjs && node tests/atomic-arbitrage.cjs && node tests/critical-ui.cjs"
+    "test": "node --test tests/regressions.cjs && node tests/atomic-arbitrage.cjs && node tests/critical-ui.cjs && node tests/messages-pagination.cjs"
   }
 }

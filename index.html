@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project Paradox" />
   <meta name="theme-color" content="#0b1020" />
-  <link rel="stylesheet" href="css/style.css?v=20261225-fix1" />
-  <link rel="stylesheet" href="css/liquid-glass.css?v=20261225-fix1" />
+  <link rel="stylesheet" href="css/style.css?v=20261225-fix2" />
+  <link rel="stylesheet" href="css/liquid-glass.css?v=20261225-fix2" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="light-mode">
@@ -595,6 +595,7 @@
         <p class="muted-text">Chaque fil est visible par l’équipe concernée, les Candides actifs et le Maître du Jeu. Les messages ne sont pas des arbitrages.</p>
         <div class="form-group"><label for="gm-message-team-select">Équipe destinataire</label><select id="gm-message-team-select" class="glass-select"></select></div>
         <p id="gm-message-status" class="muted-text message-status" role="status" aria-live="polite"></p>
+        <button type="button" id="gm-message-older" class="btn btn-glass btn-sm hidden">Charger les messages précédents</button>
         <div id="gm-message-list" class="message-list" role="log" aria-live="polite" aria-label="Messages de l’équipe"></div>
         <form id="gm-message-form" class="message-form">
           <div class="form-group"><label for="gm-message-input">Votre message</label><textarea id="gm-message-input" rows="3" maxlength="2000" placeholder="Écrivez un message…" required></textarea></div>
@@ -924,6 +925,7 @@
         <p class="muted-text">Chaque fil est visible par l’équipe concernée, les Candides actifs et le Maître du Jeu. Les messages ne sont pas des arbitrages.</p>
         
         <p id="team-message-status" class="muted-text message-status" role="status" aria-live="polite"></p>
+        <button type="button" id="team-message-older" class="btn btn-glass btn-sm hidden">Charger les messages précédents</button>
         <div id="team-message-list" class="message-list" role="log" aria-live="polite" aria-label="Messages de l’équipe"></div>
         <form id="team-message-form" class="message-form">
           <div class="form-group"><label for="team-message-input">Votre message</label><textarea id="team-message-input" rows="3" maxlength="2000" placeholder="Écrivez un message…" required></textarea></div>
@@ -1019,14 +1021,14 @@
   <div id="pdf-print-area" class="print-only"></div>
 
   <!-- Scripts Modulaires (ordre de chargement garanti) -->
-  <script src="js/config.js?v=20261225-fix1"></script>
-  <script src="js/admin.js?v=20261225-fix1"></script>
-  <script src="js/users.js?v=20261225-fix1"></script>
-  <script src="js/messages.js?v=20261225-fix1"></script>
-  <script src="js/studio.js?v=20261225-fix1"></script>
-  <script src="js/gm.js?v=20261225-fix1"></script>
-  <script src="js/equipe.js?v=20261225-fix1"></script>
-  <script src="js/app.js?v=20261225-fix1"></script>
+  <script src="js/config.js?v=20261225-fix2"></script>
+  <script src="js/admin.js?v=20261225-fix2"></script>
+  <script src="js/users.js?v=20261225-fix2"></script>
+  <script src="js/messages.js?v=20261225-fix2"></script>
+  <script src="js/studio.js?v=20261225-fix2"></script>
+  <script src="js/gm.js?v=20261225-fix2"></script>
+  <script src="js/equipe.js?v=20261225-fix2"></script>
+  <script src="js/app.js?v=20261225-fix2"></script>
   <!-- Gestion autonome du menu latéral (Tablette & Smartphone) -->
   <script>
     (function () {

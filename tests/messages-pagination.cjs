@@ -1,0 +1,31 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+(async()=>{
+ const root=path.join(__dirname,'..'),dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{url:'https://test.invalid/',runScripts:'outside-only'}),w=dom.window,d=w.document;
+ await new Promise(r=>d.readyState==='loading'?d.addEventListener('DOMContentLoaded',r,{once:true}):r());w.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}})}})};
+ for(const f of ['config','admin','users','messages','studio','gm','equipe','app'])w.eval(fs.readFileSync(path.join(root,'js',f+'.js'),'utf8'));
+ d.dispatchEvent(new w.Event('DOMContentLoaded'));const PP=w.PP,q=id=>d.getElementById(id);
+ const settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
+ let count=0;const pass=label=>{console.log('PASS:',label);count++};
+ q('btn-demo-team').click();await settle();
+ const team=PP.state.teams[0],other=PP.state.teams[1].id;
+ PP.state.mode='live';PP.state.profile={role:'team',team_id:team.id};PP.state.user={id:'synthetic'};
+ const msg=(i,teamId=team.id)=>({id:'10000000-0000-0000-0000-'+String(i).padStart(12,'0'),team_id:teamId,author_id:'synthetic',author_name:'Équipe test',author_role:'team',body:'Message '+i,created_at:new Date(Date.UTC(2026,11,25,10,0,Math.floor(i/5))).toISOString()});
+ const messages=Array.from({length:250},(_,i)=>msg(i+1));
+ messages.push(msg(900,other)); let blocked=false,fail=false,delay=null;const filters=[];
+ const sb={from(table){assert.equal(table,'team_messages');let filterId,before,after;
+   return{select(){return this},eq(k,v){assert.equal(k,'team_id');filterId=v;filters.push(v);return this},order(){return this},or(expr){before=expr.match(/^created_at\.lt\.(.+),and\(created_at\.eq\.(.+),id\.lt\.(.+)\)$/);assert(before);assert.equal(before[1],before[2]);return this},limit(n){
+     const rows=blocked?[]:messages.filter(r=>r.team_id===filterId&&(!before||r.created_at<before[1]||r.created_at===before[1]&&r.id<before[3])).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id)).slice(0,n);
+     if(fail)return Promise.resolve({error:{message:'outage'}});
+     const result={data:rows,error:null};return delay?delay.then(()=>result):Promise.resolve(result);
+   }}},channel(){return{on(){return this},subscribe(){return this}}},removeChannel(){return Promise.resolve()}};
+ PP.state.supabase=sb;
+ d.querySelector('[data-tab="team-tab-messages"]').click();await settle();const m=PP.messageRuntime;
+ assert.equal(m.rows.length,100);assert(!q('team-message-older').classList.contains('hidden'));assert.equal(m.rows[0].body,'Message 151');pass('Latest 100 rendered, older history available');
+ q('team-message-older').click();await settle();assert.equal(m.rows.length,200);assert.equal(m.rows[0].body,'Message 51');assert.equal(new Set(m.rows.map(x=>x.id)).size,200);pass('First cursor page: 200 unique messages, duplicate timestamp handled');
+ q('team-message-older').click();await settle();assert.equal(m.rows.length,250);assert.equal(m.rows[0].body,'Message 1');assert(q('team-message-older').classList.contains('hidden'));assert.equal(q('team-message-list').querySelectorAll('.message-bubble').length,250);pass('Second cursor page retrieves all 250 messages without duplicates');
+ messages.push(msg(251));await PP.messageLoad();assert.equal(m.rows.length,251);assert.equal(m.rows[m.rows.length-1].body,'Message 251');assert(m.rows.every(x=>x.team_id===team.id));assert(filters.every(x=>x===team.id));pass('Polling preserves older history and isolates team scope');
+ blocked=true;await PP.messageLoad();assert.equal(m.rows.length,0);assert.equal(q('team-message-list').querySelectorAll('.message-bubble').length,0);assert(q('team-message-older').classList.contains('hidden'));pass('Zero rows after revoked access clears cached history and controls');
+ blocked=false;await PP.messageLoad();assert.equal(m.rows.length,100);pass('Authorized access reloads only current newest window');
+ let release;delay=new Promise(r=>release=r);const loading=PP.messageLoadOlder();await settle();PP.messageStop();release();await loading;assert.equal(m.rows.length,100);pass('In-flight older page discarded after switching context');
+ console.log(count+' pagination checks passed');w.close();
+})().catch(err=>{console.error(err);process.exit(1)});
