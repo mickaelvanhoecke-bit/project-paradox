@@ -92,6 +92,7 @@ PP.renderTeam = function () {
 
   const team = teams.find((t) => t.id === PP.state.selectedTeamId) || teams[0];
   PP.scenarioProjectionRefresh?.();
+  PP.genericEngineRefresh?.("team");
   PP.vigie?.onTeamRender();
 
   // Topbar infos

@@ -117,7 +117,7 @@ PP.changeTimer = async function (change) {
 
 PP.clearSessionViews = function(){
   PP.notificationReset?.();
-  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
+  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
   PP.vigie?.reset();
   PP.messageReset?.();
   PP.adminClearCredentials?.();
@@ -370,7 +370,7 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
 
 PP.enterDemoMode = function (role) {
   PP.notificationReset?.();
-  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
+  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
   PP.vigie?.reset();
   PP.messageReset?.();
   ++PP.authRouteVersion;
@@ -453,7 +453,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const wasLive = PP.state.mode === "live";
       PP.state.mode = "login";
       PP.notificationReset?.();
-      PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
+      PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
       PP.stopLiveSync();
       if (wasLive && sb) {
         await sb.auth.signOut();
@@ -477,7 +477,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     loginBtn.disabled = true;
     const routeVersion = ++PP.authRouteVersion;
     PP.notificationReset?.();
-    PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();
+    PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
 
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;

@@ -116,6 +116,7 @@ PP.renderGM = function () {
 
   // 8. Studio
   if (PP.renderStudio) PP.renderStudio();
+  PP.genericEngineRefresh?.("gm");
 
   // 9. Audit
   PP.renderGMAudit();
