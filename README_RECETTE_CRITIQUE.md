@@ -21,8 +21,9 @@ Le dossier tests/fixtures reconstruit un schéma synthétique et les politiques 
 ## Résultats
 - 14 contrôles de base isolée (PGlite), 10 contrôles DOM simulé, 6 régressions historiques.
 - Supabase de validation (Postgres 17) : sept assertions sur les impacts, les rejeux, la durée et les droits Candide ; transaction de données fictives annulée. Aucune promotion de test résiduelle.
+- Deux appels PostgreSQL chevauchants sur la base de validation : un seul débit de 1 000 € (budget 99 000 €), un seul feedback. Données fictives jetables nettoyées, zéro résidu vérifié.
 - Moteur PDF alternatif : 3 pages, 56/56 observations visibles, aucune note privée dans le débrief partageable.
 - Production : aucune migration ni publication.
 
 ## Recette à terminer
-Vrai navigateur Safari/iOS et Chrome, double requête simultanée via deux connexions, phase 4 jusqu'au PDF réel et WebSocket/charge 35 utilisateurs. Revoir la pagination du journal et des messages. Avant publication, sauvegarde du schéma et des données, contrôle de l'absence de session active, migration serveur puis déploiement frontend coordonné et test de fumée ; plan de retour arrière.
+Vrai navigateur Safari/iOS et Chrome, phase 4 jusqu'au PDF réel et WebSocket/charge 35 utilisateurs. Revoir la pagination du journal et des messages. Avant publication, sauvegarde du schéma et des données, contrôle de l'absence de session active, migration serveur puis déploiement frontend coordonné et test de fumée ; plan de retour arrière.
