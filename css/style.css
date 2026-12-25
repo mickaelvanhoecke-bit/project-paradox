@@ -1836,25 +1836,14 @@ body.dark-mode .nav-pills-bar .nav-tab.active {
   display: none;
 }
 
+@page { size: A4; margin: 14mm; }
 @media print {
-  body * {
-    visibility: hidden;
-  }
-  #pdf-print-area,
-  #pdf-print-area * {
-    visibility: visible;
-  }
-  #pdf-print-area {
-    display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    background: #fff;
-    color: #111;
-    padding: 24px;
-    font-family: -apple-system, sans-serif;
-  }
+  html, body { height: auto !important; overflow: visible !important; background: white !important; }
+  body > *:not(#pdf-print-area) { display:none !important; }
+  #pdf-print-area { display:block !important; position:static !important; width:auto !important; height:auto !important; overflow:visible !important; background:white !important; color:#111 !important; padding:0 !important; font-family:Arial,sans-serif; }
+  #pdf-print-area thead { display:table-header-group; }
+  #pdf-print-area tr, #pdf-print-area li { break-inside:avoid; }
+  #pdf-print-area h2 { break-after:avoid; }
 }
 
 /* =========================================================
