@@ -91,6 +91,9 @@ PP.renderTeam = function () {
   view.querySelectorAll(".tab-panel").forEach(e=>e.classList.toggle("no-team-data",candide&&!teams.length));
 
   const team = teams.find((t) => t.id === PP.state.selectedTeamId) || teams[0];
+  PP.scenarioProjectionRefresh?.();
+  PP.genericEngineRefresh?.("team");
+  PP.vigie?.onTeamRender();
 
   // Topbar infos
   const sub = document.getElementById("team-session-subtitle");
@@ -135,7 +138,7 @@ PP.renderTeam = function () {
     submitArbBtn.disabled = lockState.locked;
   }
 
-  if (!team) { PP.messagesEnsureSync?.(); return; }
+  if (!team) { PP.notificationOnRender?.(); PP.messagesEnsureSync?.(); return; }
 
   // Carte Hero & Badge Santé Corrigé
   document.getElementById("team-hero-name").textContent = team.name;
@@ -206,6 +209,7 @@ PP.renderTeam = function () {
   );
   PP.renderTeamArbitragesAndFeedback(teamObs, team.id);
   PP.renderTeamFeed(PP.dedupeIAObservations(teamObs));
+  PP.notificationOnRender?.();
   PP.messagesEnsureSync?.();
 };
 
@@ -319,9 +323,8 @@ PP.renderTeamArbitragesAndFeedback = function (teamObs, teamId) {
   }
 
   histContainer.innerHTML = myArbs.map((arb) => {
-    const shortRef = String(arb.id).slice(0, 8);
-    const replies = myFeedbacks.filter((fb) => String(fb.content || "").includes(`Réf:${shortRef}`));
-    const isValidated = replies.some((fb) => String(fb.content || "").includes("VALIDÉ"));
+    const replies = myFeedbacks.filter(fb=>PP.feedbackMatches(fb,arb));
+    const isValidated = replies.some(PP.feedbackValidated);
     const needsComplement = !isValidated && replies.length > 0;
 
     let badgeHtml = `<span class="pill-counter">⏳ En attente de revue</span>`;
@@ -373,6 +376,7 @@ PP.prefillComplement = function (arbId) {
   const titleInput = document.getElementById("arb-title-input");
   titleInput.value = "Complément chiffré";
   PP.state.teamFormDraft.title = titleInput.value;
+  PP.vigie?.clearResult();
   document.getElementById("arb-justification-input").focus();
 };
 
@@ -399,6 +403,7 @@ PP.renderTeamFeed = function (teamObs) {
 };
 
 PP.bindTeamEvents = function () {
+  PP.vigie?.bind();
   // Onglets Équipe
   document.querySelectorAll("#team-nav-tabs .nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -469,37 +474,36 @@ PP.bindTeamEvents = function () {
     const crisisSuffix = paradox ? ` (Crise : ${paradox.title})` : "";
     const formattedContent = `[ARBITRAGE • ${posture}] ${title} — ${justification}${crisisSuffix}`;
 
-    if (PP.state.mode === "live") {
-      const { error } = await PP.state.supabase.from("observations").insert({
-        session_id: session.id,
-        team_id: team.id,
-        author_id: PP.state.user ? PP.state.user.id : null,
-        category: "note",
-        content: formattedContent
-      });
-      if (error) {
-        PP.showToast("Erreur lors de l'envoi : " + error.message, "error");
-        return;
+    if(PP.arbitrageSubmitBusy)return;
+    const mode=PP.state.mode,route=PP.authRouteVersion;
+    const current=()=>PP.state.mode===mode&&PP.authRouteVersion===route&&PP.state.activeSession?.id===session.id&&PP.state.selectedTeamId===team.id;
+    const signature=JSON.stringify([session.id,team.id,formattedContent]);
+    if(PP.arbitrageSubmitRequest?.signature!==signature)PP.arbitrageSubmitRequest={signature,id:crypto.randomUUID()};
+    const id=PP.arbitrageSubmitRequest.id;
+    const button=document.getElementById("btn-submit-arbitrage");
+    PP.arbitrageSubmitBusy=true;if(button)button.disabled=true;
+    try{
+      if(mode==="live"){
+        const row={id,session_id:session.id,team_id:team.id,author_id:PP.state.user?.id,category:"note",content:formattedContent};
+        const {error}=await PP.state.supabase.from("observations").insert(row);
+        if(error){
+          // A lost response can be replayed safely using the same primary key.
+          const {data:existing,error:readError}=await PP.state.supabase.from("observations").select("id,session_id,team_id,author_id,content").eq("id",id).maybeSingle();
+          if(readError||!existing||Object.keys({id,session_id:row.session_id,team_id:row.team_id,author_id:row.author_id,content:row.content}).some(k=>existing[k]!==row[k]))throw Error(error.message);
+        }
+      }else{
+        PP.state.observations.unshift({id,session_id:session.id,team_id:team.id,category:"note",content:formattedContent,created_at:new Date().toISOString()});
       }
-      await PP.refreshAllData();
-    } else {
-      PP.state.observations.unshift({
-        id: "demo-arb-" + Date.now(),
-        session_id: session.id,
-        team_id: team.id,
-        category: "note",
-        content: formattedContent,
-        created_at: new Date().toISOString()
-      });
-      PP.renderTeam();
-    }
+      if(!current())return;
+      PP.arbitrageSubmitRequest=null;
+      // Preserve text typed while the network request was pending.
+      if(document.getElementById("arb-title-input").value.trim()===title){document.getElementById("arb-title-input").value="";PP.state.teamFormDraft.title="";}
+      if(document.getElementById("arb-justification-input").value.trim()===justification){document.getElementById("arb-justification-input").value="";PP.state.teamFormDraft.justification="";}
+      PP.showToast("Arbitrage transmis au Maître du Jeu !","success");
+      if(mode==="live"){try{await PP.refreshAllData();}catch{if(current())PP.showToast("Arbitrage enregistré, actualisation momentanément indisponible.","info");}}
+      else PP.renderTeam();
+    }catch(error){if(current())PP.showToast("Envoi non confirmé : "+error.message+" — réessayez.","error");}
+    finally{PP.arbitrageSubmitBusy=false;if(current()&&button)button.disabled=PP.isTeamSubmissionLocked().locked;}
 
-    // Réinitialiser uniquement titre & justification
-    document.getElementById("arb-title-input").value = "";
-    document.getElementById("arb-justification-input").value = "";
-    PP.state.teamFormDraft.title = "";
-    PP.state.teamFormDraft.justification = "";
-
-    PP.showToast("Arbitrage transmis en direct au Maître du Jeu !", "success");
   });
 };

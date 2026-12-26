@@ -63,37 +63,68 @@ PP.updateTimerUI = function () {
   if (teamDisp) teamDisp.textContent = formatted;
 };
 
-PP.startLocalTimerLoop = function () {
-  if (PP.state.timerInterval) clearInterval(PP.state.timerInterval);
-  PP.state.timerInterval = setInterval(() => {
-    if (PP.state.timerRunning && PP.state.timerSeconds > 0) {
-      PP.state.timerSeconds -= 1;
-      PP.updateTimerUI();
-      if (PP.state.timerSeconds === 0 && !document.getElementById("team-view").classList.contains("hidden")) {
-        PP.renderTeam();
-      }
-    }
-  }, 1000);
+PP.timerTick = function () {
+  if(!PP.state.timerRunning)return;
+  const session=PP.state.activeSession;
+  if(!session)return;
+  const deadline=Date.parse(session.timer_ends_at);
+  if(!Number.isFinite(deadline))return;
+  PP.state.timerSeconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  if(PP.state.timerSeconds===0)PP.state.timerRunning=false;
+  PP.updateTimerUI();
+  const button=document.getElementById("gm-timer-toggle");if(button)button.textContent=PP.state.timerRunning?"⏸":"▶";
+  if(PP.state.timerSeconds===0&&!document.getElementById("team-view").classList.contains("hidden"))PP.renderTeam();
 };
-
-PP.syncTimerToBackend = async function () {
-  if (PP.state.mode !== "live" || !PP.state.activeSession) return;
-  const endsAt = PP.state.timerRunning
-    ? new Date(Date.now() + PP.state.timerSeconds * 1000).toISOString()
-    : null;
-  await PP.state.supabase
-    .from("sessions")
-    .update({ timer_ends_at: endsAt })
-    .eq("id", PP.state.activeSession.id);
+PP.startLocalTimerLoop = function () {
+  if(PP.state.timerInterval)clearInterval(PP.state.timerInterval);
+  PP.state.timerInterval=setInterval(PP.timerTick,1000);
+};
+PP.changeTimer = async function (change) {
+  const session=PP.state.activeSession, route=PP.authRouteVersion, mode=PP.state.mode;
+  if(!session || PP.timerSave || PP.state.profile?.role!=="gm")return;
+  PP.timerTick();
+  const prev={seconds:PP.state.timerSeconds,running:PP.state.timerRunning,ends:session.timer_ends_at,remaining:session.timer_remaining_seconds};
+  let seconds=prev.seconds,running=prev.running;
+  if(change==="toggle"){running=!running&&seconds>0;}
+  if(change==="minus")seconds=Math.max(0,seconds-300);
+  if(change==="plus")seconds=Math.min(86400,seconds+300);
+  if(change==="reset")seconds=900;
+  if(seconds===0)running=false;
+  const ends=running?new Date(Date.now()+seconds*1000).toISOString():null;
+  const save={sessionId:session.id,route}; PP.timerSave=save;
+  const buttons=["gm-timer-toggle","gm-timer-minus","gm-timer-plus","gm-timer-reset"].map(x=>document.getElementById(x)).filter(Boolean);
+  for(const b of buttons)b.disabled=true;
+  const current=()=>PP.authRouteVersion===route&&PP.state.mode===mode&&PP.state.activeSession?.id===session.id;
+  const display=(sec,run,end,remaining)=>{
+    PP.state.timerSeconds=sec;PP.state.timerRunning=run;
+    PP.state.activeSession.timer_ends_at=end;PP.state.activeSession.timer_remaining_seconds=remaining;
+    PP.updateTimerUI();const b=document.getElementById("gm-timer-toggle");if(b)b.textContent=run?"⏸":"▶";
+  };
+  try {
+    if(mode==="live"){
+      const {data,error}=await PP.state.supabase.from("sessions").update({timer_ends_at:ends,timer_remaining_seconds:seconds}).eq("id",session.id).select("id").single();
+      if(error||data?.id!==session.id)throw Error(error?.message||"Modification non confirmée.");
+    }
+    if(current()){display(seconds,running,ends,seconds);PP.timerTick();}
+  }catch(error){
+    if(current()){display(prev.seconds,prev.running,prev.ends,prev.remaining);PP.timerTick();PP.showToast("Chronomètre non enregistré : "+error.message,"error");}
+  }finally{
+    if(PP.timerSave===save)PP.timerSave=null;
+    for(const b of buttons)b.disabled=false;
+    if(current()&&mode==="live")try{await PP.refreshAllData();}catch{PP.showToast("Synchronisation du chronomètre indisponible.","error");}
+  }
 };
 
 PP.clearSessionViews = function(){
+  PP.notificationReset?.();
+  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
+  PP.vigie?.reset();
   PP.messageReset?.();
   PP.adminClearCredentials?.();
   document.getElementById("team-view")?.classList.remove("candide-mode");
   document.getElementById("candide-session-wrapper")?.classList.add("hidden");
   for(const id of ["gm-teams-grid","gm-paradoxes-list","inbox-arbitrages","inbox-ia","inbox-notes","gm-audit-list","gm-admin-users-list","studio-sessions-list","team-activity-feed","team-paradoxes-list","team-arbitrages-history","team-roadmap-cards","team-switcher-select","gm-session-select","team-hero-name","team-hero-meta","team-budget-val","team-budget-init-txt","team-budget-pct-txt","team-budget-diff-txt","team-carbon-val","team-carbon-status-txt","team-cannib-val","team-cannib-status-txt","gm-kpi-budget","gm-kpi-carbon","gm-kpi-paradoxes","team-session-subtitle"]){const el=document.getElementById(id);if(el)el.textContent="";}
-  Object.assign(PP.state,{user:null,profile:null,activeSession:null,sessions:[],teams:[],selectedTeamId:null,paradoxes:[],observations:[],accessRules:[],auditLogs:[],strictLock:false,timerRunning:false});
+  Object.assign(PP.state,{user:null,profile:null,activeSession:null,sessions:[],teams:[],selectedTeamId:null,paradoxes:[],observations:[],accessRules:[],auditLogs:[],strictLock:false,timerRunning:false,timerSeconds:900});
 };
 PP.restrictCurrentAccess = function(){
   ++PP.authRouteVersion;PP.stopLiveSync();PP.adminClearCredentials?.();
@@ -122,7 +153,7 @@ PP.refreshAllData = function () {
       flight.again = false;
       await PP.refreshLiveSnapshot(current, flight);
     } while (flight.again && current());
-  })().finally(() => { if (PP.refreshFlight === flight) PP.refreshFlight = null; });
+  })().catch(error=>{if(current())PP.notificationReset?.();throw error;}).finally(() => { if (PP.refreshFlight === flight) PP.refreshFlight = null; });
   return flight.promise;
 };
 
@@ -148,6 +179,7 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
     if(role!=="candide"){PP.restrictCurrentAccess();return;}
   }
 
+  const priorNotificationSessionId = PP.state.activeSession?.id || null;
   if (sessions && sessions.length > 0) {
     PP.state.sessions = sessions;
     if (!PP.state.activeSession || !sessions.some((s) => s.id === PP.state.activeSession.id)) {
@@ -158,22 +190,28 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   }
 
   const activeSess = PP.state.activeSession;
+  if (priorNotificationSessionId !== (activeSess?.id || null)) PP.notificationReset?.();
   flight.sessionId = activeSess?.id || null;
   if (!activeSess || !sessions?.length) {
+    PP.notificationReset?.();
     Object.assign(PP.state,{sessions:[],activeSession:null,teams:[],paradoxes:[],observations:[],auditLogs:[],accessRules:[],timerRunning:false,strictLock:false});
     if (!document.getElementById("gm-view").classList.contains("hidden")) PP.renderGM();
     if (!document.getElementById("team-view").classList.contains("hidden")) PP.renderTeam();
     return;
   }
 
-  // Synchronisation chrono depuis timer_ends_at
-  if (activeSess.timer_ends_at) {
-    const diffSec = Math.max(0, Math.round((new Date(activeSess.timer_ends_at).getTime() - Date.now()) / 1000));
-    PP.state.timerSeconds = diffSec;
-    PP.state.timerRunning = diffSec > 0 && activeSess.status === "running";
-  } else {
-    PP.state.timerRunning = false;
+  // Every snapshot comes from the current promotion, including a paused duration.
+  if(!(PP.timerSave?.sessionId===activeSess.id && PP.timerSave?.route===PP.authRouteVersion)){
+    const deadline=Date.parse(activeSess.timer_ends_at);
+    if(Number.isFinite(deadline)){
+      PP.state.timerSeconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      PP.state.timerRunning=PP.state.timerSeconds>0&&activeSess.status==="running";
+    }else{
+      PP.state.timerSeconds=Number.isInteger(activeSess.timer_remaining_seconds)?activeSess.timer_remaining_seconds:900;
+      PP.state.timerRunning=false;
+    }
   }
+
   const toggleBtn = document.getElementById("gm-timer-toggle");
   if (toggleBtn) toggleBtn.textContent = PP.state.timerRunning ? "⏸" : "▶";
   PP.updateTimerUI();
@@ -213,13 +251,15 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
   if (!document.getElementById("team-view").classList.contains("hidden")) {
     PP.renderTeam();
   }
+  PP.notificationObserveSnapshot?.();
 };
 
 PP.startRealtimeAndPolling = function () {
   PP.stopLiveSync();
-  const generation = PP.syncGeneration;
-  const current = () => PP.state.mode === "live" && generation === PP.syncGeneration;
+  const generation = PP.syncGeneration, authRoute = PP.authRouteVersion;
+  const current = () => PP.state.mode === "live" && generation === PP.syncGeneration && authRoute === PP.authRouteVersion;
   const refresh = () => PP.refreshAllData().catch(() => console.warn("Synchronisation temporairement indisponible"));
+  let genericDirty = false;
   // A connected socket alone does not prove that database changes arrive.
   // Use 12s polling only after a recent event; otherwise retain 4s fallback.
   const schedulePoll = () => {
@@ -237,11 +277,20 @@ PP.startRealtimeAndPolling = function () {
     if (!current()) return;
     PP.realtimeLastEvent = Date.now();
     if (PP.realtimeRefreshTimer) return;
-    PP.realtimeRefreshTimer = setTimeout(() => {
+    PP.realtimeRefreshTimer = setTimeout(async () => {
       PP.realtimeRefreshTimer = null;
-      if (current()) refresh();
+      if (!current()) return;
+      const refreshGeneric = genericDirty; genericDirty = false;
+      await refresh();
+      // Do not trust/persist Realtime row payloads. Force a new RLS snapshot after
+      // the normal route-checked refresh (otherwise the 2.5s generic throttle can skip it).
+      if (refreshGeneric && current() && PP.state.profile?.active === true && PP.state.activeSession?.id) {
+        const role=PP.state.profile.role, view=role==='gm'?'gm':(['team','candide'].includes(role)?'team':null);
+        if(view) try{await PP.genericEngineRefresh?.(view,true)}catch{/* periodic poll/reconnect handles failure */}
+      }
     }, 150);
   };
+  const onGenericChange = () => {if(current()){genericDirty=true;onChange();}};
 
   if (current() && PP.state.supabase) {
     const channel = PP.state.supabase.channel("pp-live-sync");
@@ -257,6 +306,19 @@ PP.startRealtimeAndPolling = function () {
       for (const table of ["sessions","teams","paradoxes","observations"]) for(const event of ["INSERT","UPDATE"]) channel.on("postgres_changes",{event,schema:"public",table},onChange);
     } else {
       for (const table of ["sessions","teams","paradoxes","observations"]) channel.on("postgres_changes", {event:"*",schema:"public",table},onChange);
+    }
+    if (PP.CONFIG?.GENERIC_REALTIME === true) {
+      // Feature gate: registering a missing table can break the shared channel on an unmigrated DB.
+      // Staff may switch promotions; their RLS already limits what they can receive. Team routes
+      // receive only their bound session/values. Ignore DELETE events entirely.
+      const role=PP.state.profile?.role, sid=PP.state.activeSession?.id, tid=PP.state.profile?.team_id;
+      if(role==='team'&&sid&&tid) {
+        for(const [table,column,value] of [['pp_generic_runtime','session_id',sid],['pp_generic_released_events','session_id',sid],['pp_generic_values','team_id',tid]])
+          for(const event of ['INSERT','UPDATE']) channel.on('postgres_changes',{event,schema:'public',table,filter:column+'=eq.'+value},onGenericChange);
+      } else if (['gm','candide'].includes(role)) {
+        for(const table of ['pp_generic_runtime','pp_generic_values','pp_generic_released_events'])
+          for(const event of ['INSERT','UPDATE']) channel.on('postgres_changes',{event,schema:'public',table},onGenericChange);
+      }
     }
     // Access suspension is enforced by RLS immediately; periodic polling clears the UI.
     PP.state.realtimeChannel = channel.subscribe(status => {
@@ -326,9 +388,13 @@ PP.routeUserToRoleView = async function (user, routeVersion = ++PP.authRouteVers
     PP.state.selectedTeamId=effectiveTeamId;
     PP.renderTeam();
   }
+  PP.notificationObserveSnapshot?.();
 };
 
 PP.enterDemoMode = function (role) {
+  PP.notificationReset?.();
+  PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
+  PP.vigie?.reset();
   PP.messageReset?.();
   ++PP.authRouteVersion;
   PP.adminClearCredentials?.();
@@ -409,6 +475,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const routeVersion = ++PP.authRouteVersion;
       const wasLive = PP.state.mode === "live";
       PP.state.mode = "login";
+      PP.notificationReset?.();
+      PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
       PP.stopLiveSync();
       if (wasLive && sb) {
         await sb.auth.signOut();
@@ -431,6 +499,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     loginErr.classList.add("hidden");
     loginBtn.disabled = true;
     const routeVersion = ++PP.authRouteVersion;
+    PP.notificationReset?.();
+    PP.scenarioStudioClear?.();PP.scenarioProjectionClear?.();PP.genericEngineClear?.();
 
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;

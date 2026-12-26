@@ -6,6 +6,9 @@ window.PP = window.PP || {};
 PP.CONFIG = {
   SUPABASE_URL: "https://ssysfpwhojzklzpbdxfl.supabase.co",
   SUPABASE_KEY: "sb_publishable_oMRfyK7yRvkUfHeKOQgX1w_1Hx5tIi4",
+  // Enable only after migration is deployed and verified in the target environment.
+  PERSISTENT_NOTIFICATIONS: false,
+  GENERIC_REALTIME: false, // enable only after generic-notifications.sql and validation
   POLL_INTERVAL_MS: 4000
 };
 
@@ -183,4 +186,17 @@ PP.loadDemoData = function () {
       new_data: { info: "Session de démonstration isolée initialisée" }
     }
   ];
+};
+
+
+// Match new structured validations, with a strictly scoped historical fallback.
+PP.feedbackValidated = fb => String(fb.content||"").startsWith("[FEEDBACK GM • VALIDÉ]");
+PP.feedbackMatches = (fb,arb) => {
+  if(fb.session_id!==arb.session_id || fb.team_id!==arb.team_id || !String(fb.content||"").startsWith("[FEEDBACK GM"))return false;
+  if(fb.validated_arbitrage_id)return fb.validated_arbitrage_id===arb.id;
+  const ref=String(fb.content).match(/\(Réf:([^)]+)\)$/)?.[1];
+  if(ref===String(arb.id))return true;
+  if(ref!==String(arb.id).slice(0,8))return false;
+  // Do not infer a match if two historical arbitrages in the same team share a short reference.
+  return PP.state.observations.filter(o=>o.session_id===arb.session_id&&o.team_id===arb.team_id&&String(o.content||"").startsWith("[ARBITRAGE")&&String(o.id).slice(0,8)===ref).length===1;
 };

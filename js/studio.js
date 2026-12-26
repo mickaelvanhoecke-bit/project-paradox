@@ -54,6 +54,7 @@ PP.saveCrisisCards = function (cards) {
 };
 
 PP.renderStudio = function () {
+  PP.scenarioStudioRefresh?.();
   PP.renderStudioSessions();
   PP.renderStudioCards();
   PP.syncCardPresetDropdown();
@@ -156,13 +157,14 @@ PP.saveDemoSession = function () {
 PP.switchActiveSession = async function (sessionId) {
   const found=PP.state.sessions.find(s=>s.id===sessionId);if(!found)return;
   if(PP.state.activeSession?.id===sessionId)return;
+  PP.notificationReset?.();
   PP.adminClearCredentials?.();
   if(PP.state.mode!=="live"){
     PP.saveDemoSession();PP.state.activeSession=found;
     const stored=PP.demoSessionStore.get(sessionId)||{teams:[],paradoxes:[],observations:[],timerSeconds:900,timerRunning:false};
-    Object.assign(PP.state,stored);PP.state.selectedTeamId=PP.state.teams[0]?.id||null;PP.updateTimerUI();if(PP.isCandide?.())PP.renderTeam();else PP.renderGM();
+    Object.assign(PP.state,stored);PP.timerTick?.();PP.state.selectedTeamId=PP.state.teams[0]?.id||null;PP.updateTimerUI();if(PP.isCandide?.())PP.renderTeam();else PP.renderGM();
   }else{
-    PP.state.activeSession=found;PP.state.teams=[];PP.state.paradoxes=[];PP.state.observations=[];await PP.refreshAllData();
+    PP.state.activeSession=found;PP.state.timerSeconds=900;PP.state.timerRunning=false;PP.updateTimerUI();PP.state.teams=[];PP.state.paradoxes=[];PP.state.observations=[];await PP.refreshAllData();
   }
   if(!document.getElementById("gm-tab-admin")?.classList.contains("hidden"))await PP.adminLoad?.();
   PP.showToast(`Session sélectionnée : ${found.name}`,"success");

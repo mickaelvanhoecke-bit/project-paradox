@@ -1,0 +1,51 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{PGlite}=require('@electric-sql/pglite');
+(async()=>{
+ const db=new PGlite(),q=(s,a=[])=>db.query(s,a),rows=async(s,a)=>(await q(s,a)).rows,deny=(s,a=[])=>assert.rejects(q(s,a));
+ const uid=i=>'10000000-0000-0000-0000-00000000000'+i,req=i=>'94000000-0000-0000-0000-'+String(i).padStart(12,'0');
+ const email=['','gm@demo.invalid','alpha@demo.invalid','beta@demo.invalid','unassigned@demo.invalid','duplicate@demo.invalid','candide@demo.invalid'];
+ const role=async(r,i=0)=>{await db.exec('RESET ROLE');await q("SELECT set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.email',$2,false)",[i?uid(i):'',email[i]||'']);await db.exec('SET ROLE '+r)};
+ let n=0;const pass=s=>{n++;console.log('PASS',s)};
+ const base=path.join(__dirname,'..');await db.exec(fs.readFileSync(path.join(__dirname,'fixtures/schema-fixture.sql'),'utf8'));
+ for(const f of fs.readdirSync(path.join(__dirname,'fixtures')).filter(f=>f.startsWith('2026')).sort())await db.exec(fs.readFileSync(path.join(__dirname,'fixtures',f),'utf8'));
+ await db.exec('CREATE PUBLICATION supabase_realtime');
+ for(const f of ['atomic-arbitrage.sql','scenario-versions.sql','persistent-notifications.sql','generic-engine.sql','generic-decisions.sql','generic-notifications.sql','generic-decision-notifications.sql'])await db.exec(fs.readFileSync(path.join(base,'supabase/patches',f),'utf8'));
+ assert.deepEqual((await rows("SELECT tablename FROM pg_publication_tables WHERE pubname='supabase_realtime' ORDER BY tablename")).map(r=>r.tablename),['pp_generic_released_events','pp_generic_runtime','pp_generic_values','pp_notifications']);
+ pass('generic Realtime publication includes only state and already-released events; private config/actions absent');
+ await db.exec("INSERT INTO auth.users VALUES ('10000000-0000-0000-0000-000000000006','candide@demo.invalid')");await role('service_role');await q('SELECT pp_bind_candide_account($1,$2,$3)',[uid(6),email[6],'Synthetic observer']);await role('authenticated',1);
+ const conf=(title,len)=>({schemaVersion:'1.0',title,context:'PRIVATE CONTEXT',objectives:['Public objective'],constraints:[],phases:Array.from({length:len},(_,i)=>({id:'p'+i,title:'Phase '+(i+1),description:'PRIVATE PHASE'})),indicators:[{id:'g',title:'Score',unit:'pts',initialValue:80,target:90,direction:'min',description:'PRIVATE RULE'}],events:Array.from({length:len},(_,i)=>({id:'e'+i,title:'EVENT TITLE '+i,description:'EVENT CONTENT '+i,phaseId:'p'+i}))});
+ const prep=async(c,offset,count)=>{const saved=(await rows('SELECT pp_save_scenario_version(NULL,0,$1,$2::jsonb) result',[req(offset),JSON.stringify(c)]))[0].result;const pub=(await rows('SELECT pp_scenario_public($1::jsonb) result',[JSON.stringify(c)]))[0].result;return (await rows('SELECT pp_prepare_scenario_session($1,$2::jsonb,$3,100000,$4,$5) result',[saved.versionId,JSON.stringify(pub),c.title,count,req(offset+1)]))[0].result};
+ const s1=await prep(conf('Synthetic long',5),1,2),s2=await prep(conf('Synthetic short',2),3,1);
+ const ts=await rows('SELECT id FROM teams WHERE session_id=$1 ORDER BY name',[s1]),t1=ts[0].id,t2=ts[1].id,t3=(await rows('SELECT id FROM teams WHERE session_id=$1',[s2]))[0].id;
+ await role('service_role');for(const [i,t] of [[2,t1],[3,t2],[5,t3]])await q('SELECT pp_bind_team_account($1,$2,$3)',[uid(i),t,email[i]]);
+ const call=async(s,r,rev,action,team=null,i=null,val=null)=>(await rows('SELECT pp_generic_command($1,$2,$3,$4,$5,$6,$7) result',[s,req(r),rev,action,team,i,val]))[0].result;
+ const list=()=>rows('SELECT * FROM pp_notifications ORDER BY created_at,id');const counts=async()=>Object.fromEntries((await rows('SELECT event_code,count(*)::int n FROM pp_notifications GROUP BY event_code ORDER BY event_code')).map(r=>[r.event_code,r.n]));
+ await role('authenticated',1);await db.exec('BEGIN');await call(s1,10,0,'start');await db.exec('ROLLBACK');await role('authenticated',2);assert.equal((await list()).length,0);await role('authenticated',6);assert.equal((await list()).length,0);pass('rolled-back source command emits no notification or partial event');
+ await role('authenticated',1);assert.equal((await call(s1,10,0,'start')).revision,1);assert.equal((await call(s1,10,0,'start')).replayed,true);await call(s1,11,1,'adjust',t1,'g',88);assert.equal((await list()).length,0);await call(s2,20,0,'start');
+ await role('authenticated',2);assert.deepEqual(await counts(),{generic_event_revealed:1,generic_started:1});assert((await list()).every(x=>x.session_id===s1&&x.team_id===null));await role('authenticated',3);assert.deepEqual(await counts(),{generic_event_revealed:1,generic_started:1});await role('authenticated',5);assert.deepEqual(await counts(),{generic_event_revealed:1,generic_started:1});assert((await list()).every(x=>x.session_id===s2));await role('authenticated',6);assert.deepEqual(await counts(),{generic_event_revealed:2,generic_started:2});pass('start/reveal once per recipient, replay and gauge adjustment silent, actor excluded and promotions isolated');
+ await role('authenticated',1);assert.equal((await call(s1,12,2,'advance')).revision,3);assert.equal((await call(s1,12,2,'advance')).replayed,true);await deny('SELECT pp_generic_command($1,$2,$3,$4)',[s1,req(13),2,'advance']);await call(s1,13,3,'advance');await call(s1,14,4,'advance');await call(s1,15,5,'advance');await call(s1,16,6,'finish');assert.equal((await call(s1,16,6,'finish')).replayed,true);
+ await role('authenticated',2);assert.deepEqual(await counts(),{generic_event_revealed:5,generic_finished:1,generic_phase_advanced:4,generic_started:1});let a=await list();assert(!JSON.stringify(a).match(/PRIVATE|EVENT TITLE|EVENT CONTENT/));assert(a.every(x=>x.session_id===s1));pass('five configurable phases, release/finish, no duplicates or copied content');
+ const notif=a.find(x=>x.event_code==='generic_phase_advanced');await q('UPDATE pp_notifications SET is_read=true WHERE id=$1',[notif.id]);await role('authenticated',2);assert.equal((await list()).find(x=>x.id===notif.id).is_read,true);await deny('UPDATE pp_notifications SET event_code=$1 WHERE id=$2',['generic_finished',notif.id]);await deny('DELETE FROM pp_notifications');await deny('SELECT pp_notification_private.capture_generic()');await role('authenticated',3);assert.equal((await q('UPDATE pp_notifications SET dismissed=true WHERE id=$1 RETURNING id',[notif.id])).rows.length,0);pass('persistent read state; other recipient cannot mutate; no client metadata or writer access');
+ await role('anon');await deny('SELECT * FROM pp_notifications');await role('service_role');await q('SELECT pp_set_team_access($1,false)',[uid(2)]);await role('authenticated',2);assert.equal((await list()).length,0);await role('service_role');await q('SELECT pp_bind_team_account($1,$2,$3)',[uid(2),'40000000-0000-0000-0000-000000000003',email[2]]);await role('authenticated',2);assert.equal((await list()).length,0);pass('anonymous, suspended, and reassigned accounts cannot read former promotion notifications');
+ // Test the actual decision RPCs in the second session (still at phase 1) before reassignments.
+ // Account 5 remains bound to its synthetic team. Staff gets one pending notification;
+ // team gets only the confirmed acceptance/rejection. Text and effects never appear in the centre.
+ await role('authenticated',5);
+ const submit='SELECT pp_generic_submit_decision($1,$2,$3,$4,$5) result',review='SELECT pp_generic_review_decision($1,$2,$3,$4,$5,$6,$7::jsonb) result';
+ await deny(submit,[s2,req(30),1,'e1','FUTURE_DECISION']);
+ await q(submit,[s2,req(30),1,'e0','PRIVATE_DECISION A']);
+ assert.equal((await rows(submit,[s2,req(30),1,'e0','PRIVATE_DECISION A']))[0].result.replayed,true);
+ await q(submit,[s2,req(31),1,null,'PRIVATE_DECISION B']);
+ assert.equal((await list()).filter(x=>x.kind==='decision').length,0);
+ await role('authenticated',1);assert.deepEqual((await list()).filter(x=>x.kind==='decision').map(x=>x.event_code),['arbitrage_received','arbitrage_received']);
+ await deny(review,[s2,req(30),req(32),1,true,'PRIVATE_FEEDBACK A','{\"unknown\":1}']);
+ assert.equal((await rows(review,[s2,req(30),req(32),1,true,'PRIVATE_FEEDBACK A','{\"g\":5}']))[0].result.revision,2);
+ assert.equal((await rows(review,[s2,req(30),req(32),1,true,'PRIVATE_FEEDBACK A','{\"g\":5}']))[0].result.replayed,true);
+ await q(review,[s2,req(31),req(33),2,false,'PRIVATE_FEEDBACK B','{}']);
+ await role('authenticated',5);assert.deepEqual((await list()).filter(x=>x.kind==='decision').map(x=>x.event_code),['arbitrage_validated','arbitrage_rejected']);assert(!JSON.stringify(await list()).includes('PRIVATE_'));
+ await role('authenticated',6);assert.deepEqual((await list()).filter(x=>x.kind==='decision').map(x=>x.event_code),['arbitrage_received','arbitrage_received','arbitrage_validated','arbitrage_rejected']);
+ await role('authenticated',3);assert.equal((await list()).filter(x=>x.kind==='decision').length,0);
+ pass('actual generic submit/review RPC notifications: pending staff only, accepted/rejected own team + observer, rejected invalid effects, replay dedup and no text');
+ // The ordinary legacy phase transition remains unchanged.
+ await role('service_role');await q('SELECT pp_bind_team_account($1,$2,$3)',[uid(3),'40000000-0000-0000-0000-000000000001',email[3]]);await role('authenticated',1);await q('UPDATE sessions SET current_phase=2 WHERE id=$1',['30000000-0000-0000-0000-000000000001']);await role('authenticated',3);assert.deepEqual(await counts(),{phase_2:1});pass('legacy phase notification retained');
+ await db.close();console.log(`${n} generic notification SQL groups passed`);
+})().catch(e=>{console.error(e);process.exit(1)});

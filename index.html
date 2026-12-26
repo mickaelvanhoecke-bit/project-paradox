@@ -12,8 +12,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Project Paradox" />
   <meta name="theme-color" content="#0b1020" />
-  <link rel="stylesheet" href="css/style.css?v=10" />
-  <link rel="stylesheet" href="css/liquid-glass.css?v=20261224-41" />
+  <link rel="stylesheet" href="css/style.css?v=20261225-fix2" />
+  <link rel="stylesheet" href="css/liquid-glass.css?v=20261225-fix2" />
+  <link rel="stylesheet" href="css/vigie-local.css?v=20261225-vigie1" />
+  <link rel="stylesheet" href="js/scenario/scenario-form.css?v=generic-candidate2" />
+  <link rel="stylesheet" href="css/notifications.css?v=notif-candidate-1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="light-mode">
@@ -191,7 +194,7 @@
 
       <div class="topbar-right">
         <button type="button" id="btn-export-pdf" class="btn btn-glass btn-sm">
-          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing PDF</span>
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing partageable</span>
         </button>
         <button type="button" id="btn-switch-to-team" class="btn btn-primary btn-sm">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span class="glass-label">Aperçu équipe</span>
@@ -230,7 +233,7 @@
           <span id="gm-pending-arb-count" class="nav-badge hidden">0</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-studio">
-          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--glass-content)"/><circle cx="15" cy="12" r="2" fill="var(--glass-content)"/><circle cx="10" cy="18" r="2" fill="var(--glass-content)"/></svg><span class="glass-label">Studio des crises</span>
+          <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--glass-content)"/><circle cx="15" cy="12" r="2" fill="var(--glass-content)"/><circle cx="10" cy="18" r="2" fill="var(--glass-content)"/></svg><span class="glass-label">Studio des scénarios</span>
         </button>
         <button type="button" class="nav-tab" data-tab="gm-tab-audit">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v5c0 4.7 2.8 7.8 8 10 5.2-2.2 8-5.3 8-10V6z"/><path d="m8 12 3 3 5-6"/></svg><span class="glass-label">Audit immuable</span>
@@ -244,6 +247,7 @@
         <button type="button" class="btn btn-glass btn-sm btn-full drawer-proxy-btn" data-proxy-click="#btn-export-pdf">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span class="glass-label">Débriefing PDF</span>
         </button>
+        <button type="button" id="btn-export-internal-pdf" class="btn btn-glass btn-sm btn-full">Rapport PDF interne (confidentiel)</button>
         <button type="button" class="btn btn-primary btn-sm btn-full drawer-proxy-btn" data-proxy-click="#btn-switch-to-team">
           <svg class="glass-symbol" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span class="glass-label">Aperçu équipe</span>
         </button>
@@ -255,6 +259,7 @@
 
     <!-- ONGLET GM 1 : PILOTAGE & ÉQUIPES -->
     <section id="gm-tab-teams" class="tab-panel active">
+      <section id="gm-generic-engine" class="glass-card panel-card hidden" aria-label="Moteur générique"></section>
       <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Pilotage &amp; équipes</h1><p>Suivez les indicateurs et ajustez les jauges en direct.</p></header>
       <div class="kpi-grid-3">
         <div class="glass-card kpi-card">
@@ -417,7 +422,11 @@
 
     <!-- ONGLET GM 4 : STUDIO & SESSIONS -->
     <section id="gm-tab-studio" class="tab-panel hidden">
-      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Studio des crises</h1><p>Construisez et préparez les événements de la simulation.</p></header>
+      <header class="page-intro"><p class="page-eyebrow">MAÎTRE DU JEU</p><h1>Studio des scénarios</h1><p>Préparez vos scénarios et les événements de la simulation.</p></header>
+      <article id="studio-scenario-panel" class="glass-card panel-card hidden">
+        <div class="panel-header"><h3>Importer un cahier des charges</h3><p class="muted-text">Préparation privée du Maître du Jeu · brouillon local, sans changement de la partie.</p></div>
+        <div id="studio-scenario-host"></div>
+      </article>
       <div class="studio-grid">
         <div class="glass-card panel-card">
           <div class="panel-header-row">
@@ -547,9 +556,13 @@
                   <option value="2">2 équipes</option>
                   <option value="3">3 équipes</option>
                   <option value="4" selected>4 équipes</option>
+                  <option value="5">5 équipes</option>
                   <option value="6">6 équipes</option>
+                  <option value="7">7 équipes</option>
                   <option value="8">8 équipes</option>
+                  <option value="9">9 équipes</option>
                   <option value="10">10 équipes</option>
+                  <option value="11">11 équipes</option>
                   <option value="12">12 équipes</option>
                 </select>
               </div>
@@ -590,6 +603,7 @@
         <p class="muted-text">Chaque fil est visible par l’équipe concernée, les Candides actifs et le Maître du Jeu. Les messages ne sont pas des arbitrages.</p>
         <div class="form-group"><label for="gm-message-team-select">Équipe destinataire</label><select id="gm-message-team-select" class="glass-select"></select></div>
         <p id="gm-message-status" class="muted-text message-status" role="status" aria-live="polite"></p>
+        <button type="button" id="gm-message-older" class="btn btn-glass btn-sm hidden">Charger les messages précédents</button>
         <div id="gm-message-list" class="message-list" role="log" aria-live="polite" aria-label="Messages de l’équipe"></div>
         <form id="gm-message-form" class="message-form">
           <div class="form-group"><label for="gm-message-input">Votre message</label><textarea id="gm-message-input" rows="3" maxlength="2000" placeholder="Écrivez un message…" required></textarea></div>
@@ -703,6 +717,7 @@
 
     <!-- ONGLET ÉQUIPE 1 : TABLEAU DE BORD -->
     <section id="team-tab-dashboard" class="tab-panel active">
+      <section id="team-generic-engine" class="glass-card panel-card hidden" aria-label="Simulation configurable"></section>
       <div class="glass-card team-hero-card">
         <div class="team-hero-left">
           <div class="team-avatar">ÉQ</div>
@@ -716,6 +731,8 @@
           ✓ Trajectoire OK
         </div>
       </div>
+
+      <section id="team-scenario-projection" class="glass-card panel-card hidden" aria-label="Scénario de la promotion"></section>
 
       <div id="team-latest-feedback-card" class="glass-card feedback-highlight-card hidden">
         <div class="feedback-highlight-left">
@@ -863,6 +880,17 @@
                 ></textarea>
               </div>
 
+              <section id="vigie-panel" class="vigie-panel" aria-labelledby="vigie-title" hidden>
+                <div class="vigie-heading">
+                  <span class="vigie-avatar" aria-hidden="true">◈</span>
+                  <div><h4 id="vigie-title">Vigie Paradox</h4><p class="vigie-subtitle">Coach pédagogique · IA de classification locale, non générative</p></div>
+                </div>
+                <p class="vigie-subtitle">Analyse facultative de votre titre et justification. Pas de compte, de modèle externe, de note ou de validation automatique.</p>
+                <button type="button" class="btn btn-glass btn-full" id="vigie-analyze" aria-controls="vigie-result">Analyser avec Vigie</button>
+                <p id="vigie-status" role="status">Réflexion locale, facultative : aucune décision n’est envoyée par Vigie.</p>
+                <div id="vigie-result" class="vigie-result"></div>
+              </section>
+
               <button type="submit" id="btn-submit-arbitrage" class="btn btn-gradient btn-full">
                 📨 Transmettre l'arbitrage au Maître du Jeu
               </button>
@@ -919,6 +947,7 @@
         <p class="muted-text">Chaque fil est visible par l’équipe concernée, les Candides actifs et le Maître du Jeu. Les messages ne sont pas des arbitrages.</p>
         
         <p id="team-message-status" class="muted-text message-status" role="status" aria-live="polite"></p>
+        <button type="button" id="team-message-older" class="btn btn-glass btn-sm hidden">Charger les messages précédents</button>
         <div id="team-message-list" class="message-list" role="log" aria-live="polite" aria-label="Messages de l’équipe"></div>
         <form id="team-message-form" class="message-form">
           <div class="form-group"><label for="team-message-input">Votre message</label><textarea id="team-message-input" rows="3" maxlength="2000" placeholder="Écrivez un message…" required></textarea></div>
@@ -1010,18 +1039,31 @@
     </div>
   </div>
 
+  <!-- Centre de notifications intégré, affiché uniquement dans une session autorisée. -->
+  <aside id="pp-notification-host" class="pp-notification-host" hidden aria-label="Centre de notifications"></aside>
+
   <!-- Conteneur invisible dédié à l'impression Débriefing PDF -->
   <div id="pdf-print-area" class="print-only"></div>
 
   <!-- Scripts Modulaires (ordre de chargement garanti) -->
-  <script src="js/config.js"></script>
-  <script src="js/admin.js?v=20261224-41"></script>
-  <script src="js/users.js?v=20261224-41"></script>
-  <script src="js/messages.js?v=20261224-41"></script>
-  <script src="js/studio.js?v=20261224-41"></script>
-  <script src="js/gm.js?v=20261224-41"></script>
-  <script src="js/equipe.js?v=20261224-41"></script>
-  <script src="js/app.js?v=20261224-41"></script>
+  <script src="js/config.js?v=generic-candidate2"></script>
+  <script src="js/admin.js?v=20261225-fix2"></script>
+  <script src="js/users.js?v=20261225-fix2"></script>
+  <script src="js/messages.js?v=20261225-notif1"></script>
+  <script src="js/scenario-studio.js?v=20261225-server-candidate1"></script>
+  <script src="js/generic-decisions.js?v=generic-decisions1"></script>
+  <script src="js/generic-timer.js?v=generic-timer1"></script>
+  <script src="js/generic-engine.js?v=generic-candidate2"></script>
+  <script src="js/studio.js?v=20261225-studio-notif2"></script>
+  <script src="js/vigie-local.js?v=20261225-vigie1"></script>
+  <script src="js/vigie-generic.js?v=generic-vigie1"></script>
+  <script src="js/vigie-ui.js?v=20261225-vigie1"></script>
+  <script src="js/gm.js?v=generic-candidate1"></script>
+  <script src="js/equipe.js?v=generic-candidate1"></script>
+  <script src="js/notification-center.js?v=notif-server-1"></script>
+  <script src="js/persistent-notifications.js?v=generic-candidate2"></script>
+  <script src="js/app-notifications.js?v=generic-candidate2"></script>
+  <script src="js/app.js?v=generic-candidate2"></script>
   <!-- Gestion autonome du menu latéral (Tablette & Smartphone) -->
   <script>
     (function () {
