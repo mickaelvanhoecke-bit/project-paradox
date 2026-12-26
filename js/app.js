@@ -256,9 +256,10 @@ PP.refreshLiveSnapshot = async function (isCurrent, flight) {
 
 PP.startRealtimeAndPolling = function () {
   PP.stopLiveSync();
-  const generation = PP.syncGeneration;
-  const current = () => PP.state.mode === "live" && generation === PP.syncGeneration;
+  const generation = PP.syncGeneration, authRoute = PP.authRouteVersion;
+  const current = () => PP.state.mode === "live" && generation === PP.syncGeneration && authRoute === PP.authRouteVersion;
   const refresh = () => PP.refreshAllData().catch(() => console.warn("Synchronisation temporairement indisponible"));
+  let genericDirty = false;
   // A connected socket alone does not prove that database changes arrive.
   // Use 12s polling only after a recent event; otherwise retain 4s fallback.
   const schedulePoll = () => {
@@ -276,11 +277,20 @@ PP.startRealtimeAndPolling = function () {
     if (!current()) return;
     PP.realtimeLastEvent = Date.now();
     if (PP.realtimeRefreshTimer) return;
-    PP.realtimeRefreshTimer = setTimeout(() => {
+    PP.realtimeRefreshTimer = setTimeout(async () => {
       PP.realtimeRefreshTimer = null;
-      if (current()) refresh();
+      if (!current()) return;
+      const refreshGeneric = genericDirty; genericDirty = false;
+      await refresh();
+      // Do not trust/persist Realtime row payloads. Force a new RLS snapshot after
+      // the normal route-checked refresh (otherwise the 2.5s generic throttle can skip it).
+      if (refreshGeneric && current() && PP.state.profile?.active === true && PP.state.activeSession?.id) {
+        const role=PP.state.profile.role, view=role==='gm'?'gm':(['team','candide'].includes(role)?'team':null);
+        if(view) try{await PP.genericEngineRefresh?.(view,true)}catch{/* periodic poll/reconnect handles failure */}
+      }
     }, 150);
   };
+  const onGenericChange = () => {if(current()){genericDirty=true;onChange();}};
 
   if (current() && PP.state.supabase) {
     const channel = PP.state.supabase.channel("pp-live-sync");
@@ -296,6 +306,19 @@ PP.startRealtimeAndPolling = function () {
       for (const table of ["sessions","teams","paradoxes","observations"]) for(const event of ["INSERT","UPDATE"]) channel.on("postgres_changes",{event,schema:"public",table},onChange);
     } else {
       for (const table of ["sessions","teams","paradoxes","observations"]) channel.on("postgres_changes", {event:"*",schema:"public",table},onChange);
+    }
+    if (PP.CONFIG?.GENERIC_REALTIME === true) {
+      // Feature gate: registering a missing table can break the shared channel on an unmigrated DB.
+      // Staff may switch promotions; their RLS already limits what they can receive. Team routes
+      // receive only their bound session/values. Ignore DELETE events entirely.
+      const role=PP.state.profile?.role, sid=PP.state.activeSession?.id, tid=PP.state.profile?.team_id;
+      if(role==='team'&&sid&&tid) {
+        for(const [table,column,value] of [['pp_generic_runtime','session_id',sid],['pp_generic_released_events','session_id',sid],['pp_generic_values','team_id',tid]])
+          for(const event of ['INSERT','UPDATE']) channel.on('postgres_changes',{event,schema:'public',table,filter:column+'=eq.'+value},onGenericChange);
+      } else if (['gm','candide'].includes(role)) {
+        for(const table of ['pp_generic_runtime','pp_generic_values','pp_generic_released_events'])
+          for(const event of ['INSERT','UPDATE']) channel.on('postgres_changes',{event,schema:'public',table},onGenericChange);
+      }
     }
     // Access suspension is enforced by RLS immediately; periodic polling clears the UI.
     PP.state.realtimeChannel = channel.subscribe(status => {

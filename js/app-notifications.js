@@ -57,7 +57,13 @@ function ensure(){
  const scope="pp-app-"+(++serial);
  let persistent=null;
  if(live(ctx)&&PP.CONFIG?.PERSISTENT_NOTIFICATIONS===true){
-   persistent=global.PPPersistentNotifications.create({scope,ctx,sb:state().supabase,isCurrent:()=>runtime?.scope===scope&&context()?.key===ctx.key,onStatus:text=>{const el=host.querySelector(".ppn-subtitle");if(el)el.textContent=text}});
+   persistent=global.PPPersistentNotifications.create({scope,ctx,sb:state().supabase,isCurrent:()=>runtime?.scope===scope&&context()?.key===ctx.key,onStatus:text=>{const el=host.querySelector(".ppn-subtitle");if(el)el.textContent=text},onInsert:()=>{
+     // A submitted generic decision does not change runtime/values. Its staff-only notification
+     // gives a metadata-only invalidation hint; do not put decision rows (text) on Realtime.
+     // Even a forged hint can only trigger a route-checked RLS fetch of the current view.
+     if(PP.CONFIG?.GENERIC_REALTIME===true&&runtime?.scope===scope&&context()?.key===ctx.key&&global.document.getElementById(ctx.view==='gm'?'gm-view':'team-view')?.classList.contains('pp-generic'))
+       Promise.resolve(PP.genericEngineRefresh?.(ctx.view,true)).catch(()=>{});
+   }});
  }
  const store=persistent||ui.createNotificationStore({scope,maxItems:100,allowReal:live(ctx)});
  const center=ui.mountNotificationCenter(host,{scope,store,showSystemSettings:false,serverBacked:!!persistent,emptyText:persistent?"Aucune notification affichée.":"Aucune notification locale.",description:persistent?"Synchronisation…":live(ctx)?"Session active · événements observés dans cette page":"Mode Démo isolé · événements fictifs locaux"});

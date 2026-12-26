@@ -8,6 +8,7 @@ PP.CONFIG = {
   SUPABASE_KEY: "sb_publishable_oMRfyK7yRvkUfHeKOQgX1w_1Hx5tIi4",
   // Enable only after migration is deployed and verified in the target environment.
   PERSISTENT_NOTIFICATIONS: false,
+  GENERIC_REALTIME: false, // enable only after generic-notifications.sql and validation
   POLL_INTERVAL_MS: 4000
 };
 

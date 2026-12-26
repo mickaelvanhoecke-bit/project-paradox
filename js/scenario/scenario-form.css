@@ -7,3 +7,11 @@
 #gm-view.pp-generic .topbar-center,#gm-view.pp-generic #btn-export-pdf,#gm-view.pp-generic #btn-export-internal-pdf,#gm-view.pp-generic [data-proxy-click="#btn-export-pdf"],#gm-view.pp-generic [data-tab="gm-tab-paradoxes"],#gm-view.pp-generic [data-tab="gm-tab-inbox"],#gm-view.pp-generic [data-tab="gm-tab-audit"],#gm-view.pp-generic #gm-tab-teams> :not(#gm-generic-engine),#team-view.pp-generic .phase-pill-readonly,#team-view.pp-generic #team-session-status-pill,#team-view.pp-generic .timer-readonly,#team-view.pp-generic #team-lock-banner,#team-view.pp-generic [data-tab="team-tab-paradoxes"],#team-view.pp-generic [data-tab="team-tab-feed"],#team-view.pp-generic #team-tab-dashboard> :not(#team-generic-engine){display:none!important}.pp-generic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}.pp-generic-card{padding:14px;border:1px solid rgba(115,132,180,.28);border-radius:14px;min-width:0;overflow-wrap:anywhere;margin:8px 0}.pp-generic-card h4{margin:5px 0}.pp-generic-card input{width:100%;min-width:0;margin:6px 0}.pp-generic-value{font-size:1.55rem;font-variant-numeric:tabular-nums}.pp-generic-phases{display:flex;flex-wrap:wrap;gap:12px;padding-left:22px}.pp-generic-phases .current{font-weight:bold;text-decoration:underline}.pp-generic-threshold.met{color:var(--glass-content,#18783b)}.pp-generic-threshold.unmet{color:#d97706}#gm-generic-engine,#team-generic-engine{overflow-wrap:anywhere}#gm-generic-engine ul,#team-generic-engine ul{padding-left:22px;margin-bottom:12px}
 
 #gm-view.pp-generic #gm-tab-studio .studio-grid{display:none!important}
+.pp-generic-decisions { display:grid; gap:0.65rem; margin-top:1.1rem; }
+.pp-generic-decisions textarea,.pp-generic-decisions select,.pp-generic-decisions input { box-sizing:border-box; width:100%; min-width:0; color:inherit; background:var(--glass-bg,rgba(100,120,160,.12)); border:1px solid rgba(135,150,180,.45); border-radius:0.65rem; padding:.7rem; font:inherit; }
+.pp-generic-decisions textarea { resize:vertical; }
+.pp-generic-decisions .pp-generic-card { display:grid; gap:.65rem; min-width:0; }
+.pp-generic-decisions .pp-decision-text { white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.pp-generic-timer { margin: .8rem 0; }
+.pp-generic-timer input { width: min(100%, 12rem); padding:.65rem; border-radius:.6rem; }
