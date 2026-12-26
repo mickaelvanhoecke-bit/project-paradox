@@ -1,4 +1,5 @@
 /* Project Paradox — local, reviewable scenario import. No network upload, no live-game write. */
+import {classifyPdfPages,scenarioFromClassification} from "./scenario-classification.mjs";
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_PAGES = 80;
 const MAX_TEXT = 160000;
@@ -39,7 +40,7 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
     // Source bytes only. No external URL, network credential, embedded link or document script executed.
     disableAutoFetch: true, disableStream: true, disableRange: true
   });
-  const pages = []; const warnings = []; const scanned = [];
+  const pages = []; const layoutPages=[]; const warnings = []; const scanned = [];
   let doc, recognizer, ocrPage=0,currentOcrPage=0;
   const abort=()=>{if(signal?.aborted)throw new ScenarioImportError('PDF_CANCELLED','Lecture annulée. Aucun brouillon modifié.')};
   try {
@@ -53,25 +54,26 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
       const page = await doc.getPage(n);
       try {
         const { items } = await page.getTextContent({ disableNormalization: false });
-        const lines = [];
-        let current = '', priorY = null, priorEndX = null;
-        const flush = () => { if (clean(current)) lines.push(clean(current)); current = ''; priorEndX = null; };
+        const lines = [],layoutLines=[];
+        let current = '', priorY = null, priorEndX = null,cell='',rowCells=[],rowHeight=0;
+        const flush = () => { if (clean(current)){lines.push(clean(current));layoutLines.push({text:clean(current),height:rowHeight,cells:[...rowCells,clean(cell)].filter(Boolean)});} current = ''; priorEndX = null;cell='';rowCells=[];rowHeight=0; };
         for (const item of items) {
           if (typeof item.str !== 'string') continue;
           const x = item.transform?.[4], y = item.transform?.[5];
           const size = Math.max(2, Math.abs(item.height || item.transform?.[3] || 10));
           if (priorY !== null && Number.isFinite(y) && Math.abs(y - priorY) > size * .5) flush();
-          if (current && !/\s$/.test(current) && !/^\s/.test(item.str)) {
-            const gap = Number.isFinite(x) && priorEndX !== null ? x - priorEndX : 0;
-            if (gap > Math.max(1.2, size * .14)) current += ' ';
-          }
-          current += item.str;
+          const gap = Number.isFinite(x) && priorEndX !== null ? x - priorEndX : 0;
+          const wideSpace=!clean(item.str)&&Number(item.width)>Math.max(18,size*2.15);
+          const cellBreak=wideSpace||gap>Math.max(18,size*2.15);
+          if(cellBreak&&clean(cell)){rowCells.push(clean(cell));cell='';}
+          if (current && !/\s$/.test(current) && !/^\s/.test(item.str) && gap>Math.max(1.2,size*.14)){current+=' ';if(!cellBreak)cell+=' ';}
+          current += item.str;if(!wideSpace)cell+=item.str;rowHeight=Math.max(rowHeight,size);
           priorY = Number.isFinite(y) ? y : priorY;
           priorEndX = Number.isFinite(x) ? x + (item.width || 0) : priorEndX;
           if (item.hasEOL) flush();
         }
         flush();
-        let text = lines.join('\n');
+        let text = lines.join('\n'), mode='text';
         if(ocr && text.replace(/\s/g,'').length < 8){
           currentOcrPage=n;
           if(++ocrPage>20)throw new ScenarioImportError('OCR_PAGES','Limite de 20 pages issues d’images par import OCR. Scindez le document.');
@@ -79,7 +81,7 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
           try{
             if(!recognizer){const factory=ocrFactory || (await import('./ocr-local.mjs')).createLocalOcr;recognizer=await factory({signal,onProgress:percent=>onProgress({page:currentOcrPage,pages:doc.numPages,mode:'ocr',percent})});}
             abort();
-            const r=await recognizer.read(page);abort();text=r.text;
+            const r=await recognizer.read(page);abort();text=r.text;mode='ocr';
             if(r.confidence<75)warnings.push('OCR page '+n+' : reconnaissance incertaine ; relisez le texte.');
           }catch(e){abort();throw new ScenarioImportError('OCR_READ','Reconnaissance locale interrompue : utilisez une copie PDF texte ou réduisez le document. Aucun scénario n’a été créé.');}
         }
@@ -87,7 +89,7 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
         if (total > MAX_TEXT)
           throw new ScenarioImportError('PDF_TEXT_LIMIT', 'Le PDF dépasse le volume de texte accepté. Scindez-le en plusieurs dossiers.');
         if (text.replace(/\s/g, '').length < 8) scanned.push(n);
-        pages.push(text);
+        pages.push(text);layoutPages.push({page:n,text,mode,lines:mode==='ocr'?text.split(/\r?\n/).map(text=>({text})):layoutLines});
         onProgress({ page: n, pages: doc.numPages });
       } finally { page.cleanup(); }
     }
@@ -96,7 +98,7 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
       throw new ScenarioImportError('PDF_NO_TEXT', 'Ce PDF semble être une image ou un scan sans texte exploitable. Effectuez une reconnaissance de texte (OCR) locale, puis réimportez le PDF. Aucun scénario n’a été créé.');
     if(ocrPage)warnings.push('Texte reconnu localement sur '+ocrPage+' page(s). Vérifiez particulièrement les montants, dates et contraintes avant approbation.');
     if (scanned.length) warnings.push('Pages sans texte exploitable : ' + scanned.join(', ') + '. Elles peuvent être scannées ; vérifiez leur contenu avant validation.');
-    return { text, warnings, source:{type:'pdf',fileName:clean(fileName).slice(0,200),pages:doc.numPages,textChars:text.length}, scannedPages:scanned };
+    return { text, warnings, source:{type:'pdf',fileName:clean(fileName).slice(0,200),pages:doc.numPages,textChars:text.length}, scannedPages:scanned, layoutPages };
   } catch (error) {
     if (error instanceof ScenarioImportError) throw error;
     if (error?.name === 'PasswordException')
@@ -235,9 +237,10 @@ export function draftFromText(input, source={type:'text',fileName:'',pages:0,tex
 }
 
 export async function importScenarioPdf(input, options={}) {
-  const {text,source,warnings:extractWarnings,scannedPages}=await extractPdf(input,options);
-  const {scenario,warnings}=draftFromText(text,source);
-  return {scenario,extractedText:text,warnings:[...extractWarnings,...warnings],scannedPages};
+  const {text,source,warnings:extractWarnings,scannedPages,layoutPages}=await extractPdf(input,options);
+  const classification=classifyPdfPages(layoutPages,options.profile);
+  const {scenario,warnings,evidence}=scenarioFromClassification(classification,source);
+  return {scenario,extractedText:text,warnings:[...extractWarnings,...warnings],scannedPages,classification,evidence,extractionWarnings:extractWarnings};
 }
 
 export function validateScenario(s) {
