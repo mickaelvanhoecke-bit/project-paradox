@@ -9,12 +9,15 @@ window.PP=window.PP||{};
  function mount(root,ctx,snap,refresh){
   if(timer)clearInterval(timer);timer=null;
   const r=snap.runtime;if(!r||!Object.hasOwn(r,'timer_ends_at')||r.status==='finished')return;
-  const next=key(ctx,r);if(next!==scope){clear();scope=next}
+  const phase=snap.projection?.phases?.[r.phase_index-1],rawPreset=phase?.durationMinutes;
+  const preset=Number.isInteger(rawPreset)&&rawPreset>=1&&rawPreset<=1440?rawPreset:null;
+  const next=key(ctx,r);if(next!==scope){clear();scope=next;if(preset!==null)draft=String(preset)}
   const section=el('section',undefined,'pp-generic-timer pp-generic-card'),clock=el('strong',undefined,'pp-generic-value');
   clock.setAttribute('aria-label','Chronomètre de la phase');section.append(el('h3','Chronomètre de la phase'),clock);
   const draw=()=>{if(!alive(ctx)){if(timer)clearInterval(timer);timer=null;return}const running=!!r.timer_ends_at;let sec=running?Math.max(0,Math.ceil((Date.parse(r.timer_ends_at)-Date.now())/1000)):r.timer_remaining_seconds;
    if(sec===null||!Number.isFinite(sec))clock.textContent='Non configuré';else clock.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')+(sec===0?' · Temps écoulé':!running?' · En pause':'');
   };draw();if(r.timer_ends_at)timer=setInterval(draw,1000);
+  if(preset!==null)section.append(el('p',`Durée prévue : ${preset} min (indicative).`,'muted-text'));
   section.append(el('p','Le temps est indicatif : le Maître du Jeu décide du passage à la phase suivante.','muted-text'));
   if(ctx.role==='gm'&&ctx.view==='gm'){
    const input=el('input');input.type='number';input.min='1';input.max='1440';input.step='1';input.value=draft;input.placeholder='Durée (minutes)';input.setAttribute('aria-label','Durée en minutes');input.oninput=()=>draft=input.value;
@@ -29,6 +32,7 @@ window.PP=window.PP||{};
    };
    const button=(label,action)=>{const b=el('button',label,'btn btn-glass btn-sm');b.type='button';b.dataset.timerAction=action;b.disabled=busy;b.onclick=()=>run(action);controls.push(b);return b};
    const row=el('div',undefined,'item-actions-row');row.append(input,button(r.timer_ends_at?'Redémarrer':'Démarrer','start'));
+   if(preset!==null){const reset=el('button','Durée prévue','btn btn-glass btn-sm');reset.type='button';reset.setAttribute('aria-label','Reprendre la durée prévue');reset.disabled=busy;reset.onclick=()=>{if(!alive(ctx)||busy)return;draft=String(preset);input.value=draft};row.append(reset);controls.push(reset)}
    if(r.timer_ends_at)row.append(button('Pause chrono','pause'));
    if(r.timer_remaining_seconds>0)row.append(button('Reprendre','resume'));
    if(r.timer_ends_at||r.timer_remaining_seconds!==null)row.append(button('Effacer','clear'));

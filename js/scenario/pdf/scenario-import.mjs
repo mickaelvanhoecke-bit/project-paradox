@@ -15,7 +15,7 @@ export class ScenarioImportError extends Error {
 }
 
 /** Read browser File/Blob or an already resident Uint8Array without sending document bytes anywhere. */
-export async function extractPdf(input, { onProgress = () => {}, fileName = input?.name || 'scenario.pdf' } = {}) {
+export async function extractPdf(input, { onProgress = () => {}, fileName = input?.name || 'scenario.pdf', ocr = false, signal, ocrFactory } = {}) {
   const size = input instanceof Uint8Array ? input.byteLength : input?.size;
   if (!size || !Number.isFinite(size) || size > MAX_BYTES)
     throw new ScenarioImportError('PDF_SIZE', 'Le PDF doit être non vide et peser au plus 30 Mo.');
@@ -40,13 +40,16 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
     disableAutoFetch: true, disableStream: true, disableRange: true
   });
   const pages = []; const warnings = []; const scanned = [];
-  let doc;
+  let doc, recognizer, ocrPage=0,currentOcrPage=0;
+  const abort=()=>{if(signal?.aborted)throw new ScenarioImportError('PDF_CANCELLED','Lecture annulée. Aucun brouillon modifié.')};
   try {
+    abort();
     doc = await loading.promise;
     if (doc.numPages > MAX_PAGES)
       throw new ScenarioImportError('PDF_PAGES', 'Ce PDF contient plus de 80 pages. Scindez-le avant import.');
     let total = 0;
     for (let n = 1; n <= doc.numPages; n++) {
+      abort();
       const page = await doc.getPage(n);
       try {
         const { items } = await page.getTextContent({ disableNormalization: false });
@@ -68,7 +71,18 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
           if (item.hasEOL) flush();
         }
         flush();
-        const text = lines.join('\n');
+        let text = lines.join('\n');
+        if(ocr && text.replace(/\s/g,'').length < 8){
+          currentOcrPage=n;
+          if(++ocrPage>20)throw new ScenarioImportError('OCR_PAGES','Limite de 20 pages issues d’images par import OCR. Scindez le document.');
+          onProgress({page:n,pages:doc.numPages,mode:'ocr',percent:0});
+          try{
+            if(!recognizer){const factory=ocrFactory || (await import('./ocr-local.mjs')).createLocalOcr;recognizer=await factory({signal,onProgress:percent=>onProgress({page:currentOcrPage,pages:doc.numPages,mode:'ocr',percent})});}
+            abort();
+            const r=await recognizer.read(page);abort();text=r.text;
+            if(r.confidence<75)warnings.push('OCR page '+n+' : reconnaissance incertaine ; relisez le texte.');
+          }catch(e){abort();throw new ScenarioImportError('OCR_READ','Reconnaissance locale interrompue : utilisez une copie PDF texte ou réduisez le document. Aucun scénario n’a été créé.');}
+        }
         total += text.length;
         if (total > MAX_TEXT)
           throw new ScenarioImportError('PDF_TEXT_LIMIT', 'Le PDF dépasse le volume de texte accepté. Scindez-le en plusieurs dossiers.');
@@ -80,6 +94,7 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
     const text = pages.join('\n\n').trim();
     if (scanned.length === pages.length || text.replace(/\s/g, '').length < 8)
       throw new ScenarioImportError('PDF_NO_TEXT', 'Ce PDF semble être une image ou un scan sans texte exploitable. Effectuez une reconnaissance de texte (OCR) locale, puis réimportez le PDF. Aucun scénario n’a été créé.');
+    if(ocrPage)warnings.push('Texte reconnu localement sur '+ocrPage+' page(s). Vérifiez particulièrement les montants, dates et contraintes avant approbation.');
     if (scanned.length) warnings.push('Pages sans texte exploitable : ' + scanned.join(', ') + '. Elles peuvent être scannées ; vérifiez leur contenu avant validation.');
     return { text, warnings, source:{type:'pdf',fileName:clean(fileName).slice(0,200),pages:doc.numPages,textChars:text.length}, scannedPages:scanned };
   } catch (error) {
@@ -87,7 +102,7 @@ export async function extractPdf(input, { onProgress = () => {}, fileName = inpu
     if (error?.name === 'PasswordException')
       throw new ScenarioImportError('PDF_PASSWORD','Ce PDF est protégé par mot de passe. Utilisez une copie déverrouillée autorisée.');
     throw new ScenarioImportError('PDF_READ','Impossible de lire ce PDF. Vérifiez le fichier et réessayez, sans aucune modification des données du jeu.');
-  } finally { await loading.destroy().catch(()=>{}); }
+  } finally { await recognizer?.dispose().catch(()=>{}); await loading.destroy().catch(()=>{}); }
 }
 
 const SECTION_NAMES = [
@@ -137,7 +152,7 @@ export function draftFromText(input, source={type:'text',fileName:'',pages:0,tex
   const warnings=[];
   const lines=text.split(/\r?\n/).map(clean).filter(Boolean);
   let current='unclassified', lastPhase=null,lastEvent=null;
-  const phaseNums=new Map();
+  const phaseNums=new Map(),durationConflicts=new Set();
   function addPhase(value) {
     const m=unbullet(value).match(/^(?:phase|etape|etape|p)\s*(\d+)\s*(?:[-:—–.]\s*|\s+)?(.*)$/i);
     const parsed=splitTitle(m?.[2]||value,'Phase '+(scenario.phases.length+1));
@@ -174,6 +189,15 @@ export function draftFromText(input, source={type:'text',fileName:'',pages:0,tex
       case 'objectives':scenario.objectives.push(value);break;
       case 'constraints':scenario.constraints.push(value);break;
       case 'phases':
+        if(lastPhase&&/^dur[ée]e(?:\s+(?:pr[ée]vue|indicative|de la phase))?\s*:/iu.test(value)){
+          lastPhase.description+=(lastPhase.description?'\n':'')+value;
+          const duration=value.match(/^dur[ée]e(?:\s+(?:pr[ée]vue|indicative|de la phase))?\s*:\s*(\d{1,4})\s*min(?:ute)?s?\s*$/iu);
+          const minutes=duration?Number(duration[1]):null;
+          if(minutes===null||minutes<1||minutes>1440){warnOnce(warnings,'Une durée de phase n’a pas été interprétée : renseignez la durée indicative en minutes.');break;}
+          if(durationConflicts.has(lastPhase.id))break;
+          if(lastPhase.durationMinutes!==undefined&&lastPhase.durationMinutes!==minutes){delete lastPhase.durationMinutes;durationConflicts.add(lastPhase.id);warnOnce(warnings,'Durées de phase contradictoires : choisissez une durée en minutes lors de la relecture.');break;}
+          lastPhase.durationMinutes=minutes;break;
+        }
         if(lastPhase && !/^(?:[-•*]|\d+\s*[.)])\s+/.test(raw) && !explicitPhase && !/[:—–]/.test(value)){
           lastPhase.description+=(lastPhase.description?'\n':'')+value;
         }else addPhase(value);
@@ -200,7 +224,12 @@ export function draftFromText(input, source={type:'text',fileName:'',pages:0,tex
     }
   }
   if(!scenario.title)scenario.title=clean(source?.fileName).replace(/\.pdf$/i,'');
-  if(scenario.unclassified.length)warnings.push(scenario.unclassified.length+' ligne(s) hors rubrique restent à classer.');
+  if(scenario.unclassified.length>80){
+    const originalCount=scenario.unclassified.length,chunks=[];let chunk='';
+    for(const line of scenario.unclassified){if(chunk&&chunk.length+line.length+1>1600){chunks.push(chunk);chunk='';}chunk+=(chunk?'\n':'')+line;}
+    if(chunk)chunks.push(chunk);scenario.unclassified=chunks;
+    warnings.push(originalCount+' lignes hors rubrique sont regroupées en '+chunks.length+' blocs de lecture. Le texte intégral reste accessible ; répartissez les éléments utiles dans les zones du scénario.');
+  }else if(scenario.unclassified.length)warnings.push(scenario.unclassified.length+' ligne(s) hors rubrique restent à classer.');
   warnings.push('Préremplissage par règles de lecture des rubriques, sans interprétation automatique des données métier. Relisez le texte, vérifiez tous les chiffres et complétez les champs.');
   return {scenario,warnings};
 }
@@ -247,7 +276,9 @@ export function validateScenario(s) {
       keys(entry,prefix);
     });return ids;
   };
-  const phaseIds=checkObjs('phases',true,[],()=>{});
+  const phaseIds=checkObjs('phases',true,['durationMinutes'],(phase,p)=>{
+    const n=phase.durationMinutes;if(n!==undefined&&n!==null&&(!Number.isInteger(n)||n<1||n>1440))errors.push(p+'.durationMinutes : durée entière de 1 à 1 440 minutes, ou vide.');
+  });
   checkObjs('indicators',false,['unit','initialValue','target','direction'],(i,p)=>{
     shortText(i.unit,p+'.unit',24,false);
     if(i.initialValue!==null&&!(typeof i.initialValue==='number'&&Number.isFinite(i.initialValue)))errors.push(p+'.initialValue : nombre fini ou null.');

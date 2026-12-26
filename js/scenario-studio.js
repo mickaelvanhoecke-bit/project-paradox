@@ -32,7 +32,7 @@ window.PP=window.PP||{};
     flight=Promise.resolve().then(()=>PP.state.supabase.from('pp_session_scenario_projection').select('public_config').eq('session_id',sessionId).maybeSingle()).then(({data,error})=>{
       if(!current())return;box.replaceChildren();box.classList.add('hidden');if(error||!data?.public_config)return;
       const p=data.public_config;box.append(node('h3',String(p.title||'Scénario')),node('p','Préparation du scénario • lecture seule. La partie n’est pas encore lancée.'));
-      for(const [title,values] of [['Objectifs',p.objectives],['Contraintes',p.constraints],['Phases',p.phases?.map(x=>x.title)],['Indicateurs',p.indicators?.map(x=>x.title+(x.unit?' ('+x.unit+')':''))]]){if(!Array.isArray(values)||!values.length)continue;const list=document.createElement('ul');for(const v of values)list.append(node('li',String(v)));box.append(node('h4',title),list)}box.classList.remove('hidden');
+      for(const [title,values] of [['Objectifs',p.objectives],['Contraintes',p.constraints],['Phases',p.phases?.map(x=>x.title+(x.durationMinutes?` · ${x.durationMinutes} min (indicatif)`:''))],['Indicateurs',p.indicators?.map(x=>x.title+(x.unit?' ('+x.unit+')':''))]]){if(!Array.isArray(values)||!values.length)continue;const list=document.createElement('ul');for(const v of values)list.append(node('li',String(v)));box.append(node('h4',title),list)}box.classList.remove('hidden');
     }).catch(()=>{if(current()){box.replaceChildren();box.classList.add('hidden')}}).finally(()=>{if(stamp===token)flight=null});
   };
 })();

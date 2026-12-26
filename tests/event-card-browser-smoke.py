@@ -11,7 +11,7 @@ def pdf(path,lines):
  for line in lines:t.textLine(line)
  c.drawText(t);c.save()
 base=out/'client-fictif.pdf';cards=out/'cartes-fictives.pdf';extra=out/'carte-fictive.pdf'
-pdf(base,['Titre : Projet fictif - Atelier','Objectifs : Organiser un chantier','Phases :','Phase 1 : Cadrage','Phase 2 : Livraison','Indicateurs :','Budget (EUR) : 1000'])
+pdf(base,['Titre : Projet fictif - Atelier','Objectifs : Organiser un chantier','Phases :','Phase 1 : Cadrage','Durée : 30 minutes','Phase 2 : Livraison','Indicateurs :','Budget (EUR) : 1000'])
 pdf(cards,['Carte événement 1 : Retard fournisseur','Phase : 1','Le camion est en retard.','Notes du maître du jeu : SECRET_SCORE','Carte événement 2 : Panne','Phase : Livraison','Un outil est indisponible.'])
 pdf(extra,['Carte événement 3 : Alerte réseau','Le fournisseur signale une difficulté.'])
 with sync_playwright() as p:
@@ -19,7 +19,7 @@ with sync_playwright() as p:
  errors=[];network=[];page.on('pageerror',lambda e: errors.append(str(e)));page.on('request',lambda r:network.append(r.url) if r.url.startswith('http') else None)
  page.route('http**',lambda route: route.fulfill(status=200,content_type='application/javascript',body='window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}})}})}') if 'supabase-js' in route.request.url else route.abort())
  page.goto((app/'index.html').as_uri(),wait_until='domcontentloaded');page.locator('#btn-demo-gm').click();page.locator('[data-tab="gm-tab-studio"]').click()
- picker=page.locator('#studio-scenario-pdf');picker.wait_for();picker.set_input_files(str(base));page.get_by_text('Document importé. Relisez tous les champs avant approbation.').wait_for();page.get_by_role('button',name='Approuver le brouillon local').click()
+ picker=page.locator('#studio-scenario-pdf');picker.wait_for();picker.set_input_files(str(base));page.get_by_text('Document importé. Relisez tous les champs avant approbation.').wait_for();assert page.locator('[data-path="phases.0.durationMinutes"]').input_value()=='30';page.get_by_role('button',name='Approuver le brouillon local').click()
  page.locator('#studio-event-pdfs').set_input_files([str(cards),str(extra)]);page.get_by_text('3 carte(s) proposée(s) depuis 2 PDF.',exact=False).wait_for();assert page.locator('.ppf-event-card').count()==3
  assert page.get_by_role('button',name='Approuver le brouillon local').is_disabled();assert page.get_by_role('button',name='Ajouter les cartes sélectionnées au brouillon').is_disabled()
  assert page.get_by_label('Texte visible des équipes · carte 1',exact=True).input_value()=='Le camion est en retard.'
@@ -32,7 +32,7 @@ with sync_playwright() as p:
  assert page.locator('[data-path="events.0.title"]').input_value()=='Retard fournisseur';assert page.locator('[data-path="events.2.title"]').input_value()=='Alerte réseau';assert page.get_by_role('button',name='Exporter le brouillon approuvé').is_disabled()
  page.get_by_role('button',name='Approuver le brouillon local').click();assert page.get_by_role('button',name='Exporter le brouillon approuvé').is_enabled()
  with page.expect_download() as dl: page.get_by_role('button',name='Exporter le brouillon approuvé').click()
- downloaded=out/'scenario-export.json';dl.value.save_as(downloaded);import json;data=json.loads(downloaded.read_text());assert len(data['events'])==3;assert all(ev['phaseId'] for ev in data['events']);assert 'SECRET_SCORE' not in downloaded.read_text();assert 'cartes-fictives.pdf' not in downloaded.read_text()
+ downloaded=out/'scenario-export.json';dl.value.save_as(downloaded);import json;data=json.loads(downloaded.read_text());assert len(data['events'])==3;assert all(ev['phaseId'] for ev in data['events']);assert data['phases'][0]['durationMinutes']==30;assert 'SECRET_SCORE' not in downloaded.read_text();assert 'cartes-fictives.pdf' not in downloaded.read_text()
  # The old card library must not be modified by standalone draft import.
  assert page.evaluate('JSON.parse(localStorage.getItem("pp_crisis_library")||"[]").length')==5
  page.evaluate("PP.enterDemoMode('team')");assert page.locator('#studio-event-pdfs').count()==0;assert 'SECRET_SCORE' not in page.locator('body').inner_text();assert not errors,errors
